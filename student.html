@@ -79,6 +79,7 @@
         <div class="fl">현재 학년 <span class="req">*</span></div>
         <select id="grade">
           <option value="">선택</option>
+          <option>초6</option><option>중1</option>
           <option>중2</option><option>중3</option>
           <option>고1</option><option>고2</option><option>고3</option>
         </select>
@@ -130,6 +131,7 @@ const HIGH_SUBJ  = ["국어","영어","수학","한국사"];
 const HIGH_SCALE = ["1","2","3","4","5"];
 // 학년별 학기 구성: [라벨, 과목셋, 등급셋]
 const PLANS = {
+  "초6": [], "중1": [],   // 성적표 없이 제출(원장 11/24)
   "중2": [["중학교 1학년 2학기",MID_SUBJ,MID_SCALE],["중학교 2학년 1학기",MID_SUBJ,MID_SCALE],["중학교 2학년 2학기",MID_SUBJ,MID_SCALE]],
   "중3": [["중학교 1학년 2학기",MID_SUBJ,MID_SCALE],["중학교 2학년 1학기",MID_SUBJ,MID_SCALE],["중학교 2학년 2학기",MID_SUBJ,MID_SCALE],["중학교 3학년 1학기",MID_SUBJ,MID_SCALE],["중학교 3학년 2학기",MID_SUBJ,MID_SCALE]],
   "고1": [["고등학교 1학년 1학기",HIGH1_SUBJ,HIGH_SCALE],["고등학교 1학년 2학기",HIGH1_SUBJ,HIGH_SCALE]],
@@ -148,6 +150,7 @@ function renderGrids(){
   const g=$("grade").value, box=$("grids");
   const plan=PLANS[g];
   if(!plan){ box.innerHTML=""; $("gradeHint").style.display="block"; updateBtn(); return; }
+  if(!plan.length){ box.innerHTML=`<div class="empty-note">※ ${esc(g)}은 성적 입력 없이 바로 제출하시면 됩니다.</div>`; $("gradeHint").style.display="none"; updateBtn(); return; }
   $("gradeHint").style.display="none";
   let html="";
   plan.forEach(([sem,subjects,scale],si)=>{
