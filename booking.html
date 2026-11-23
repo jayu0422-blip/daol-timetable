@@ -189,12 +189,12 @@
 
   <button class="btn" id="submit" disabled>상담 예약하기</button>
   <div class="miss" id="miss"></div>
-  <div class="foot">다올105 학원 · 상담 문의 0507-1399-8155 · 일요일 휴무</div>
+  <div class="foot">다올105 학원 · 상담 문의 <a href="tel:0316998111" style="color:inherit">031-699-8111</a> · 일요일 휴무</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=72ddcbd2"></script>
-<script src="schedule-cal.js?v=b0250ad9"></script>
+<script src="schedule-cal.js?v=71dbc54d"></script>
 <script src="consult-slots.js?v=17d5809d"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
@@ -552,7 +552,7 @@ $("submit").addEventListener("click",async()=>{
     if(!useSupa) throw new Error("서버에 연결되지 않았습니다");
     // 막판 중복 확인
     const {data:dup}=await sb.from("booked_slots").select("slot_date").eq("slot_date",rec.slot_date).eq("slot_time",rec.slot_time).limit(1);
-    if(dup&&dup.length){ alert("방금 다른 분이 그 시간을 예약했어요. 다른 시간을 선택해 주세요."); await refreshSlots(); return; }
+    if(dup&&dup.length){ alert("방금 다른 분이 그 시간을 예약했어요. 다른 시간을 선택해 주세요."); picked.date=null; picked.time=null; btn.textContent="상담 예약하기"; await refreshSlots(); renderConfirm(); updateBtn(); return; }
     if(!(await slotStillOpen(rec.slot_date, rec.slot_time))){
       alert("방금 그 시간에 다른 상담이 잡혔어요. 다른 시간을 선택해 주세요.");
       picked.date=null; picked.time=null; btn.textContent="상담 예약하기";
@@ -562,7 +562,7 @@ $("submit").addEventListener("click",async()=>{
     if(error){
       /* 같은 시간대를 동시에 눌렀을 때 DB 유니크 제약(23505)이 걸린다.
          "잠시 후 다시" 라고 안내하면 몇 번을 눌러도 계속 실패한다. */
-      if(error.code==="23505"){ alert("방금 그 시간이 마감됐어요. 다른 시간을 선택해 주세요."); await refreshSlots(); return; }
+      if(error.code==="23505"){ alert("방금 그 시간이 마감됐어요. 다른 시간을 선택해 주세요."); picked.date=null; picked.time=null; btn.textContent="상담 예약하기"; await refreshSlots(); renderConfirm(); updateBtn(); return; }
       throw error;
     }
     notifyPhones(rec);
@@ -592,7 +592,7 @@ $("submit").addEventListener("click",async()=>{
         </div>
         <div class="card" style="text-align:center">
           <p style="margin:0 0 6px;color:var(--sub);font-size:13.5px">📌 상담 당일, 학원에서 <b>학생 정보(성적·타 학원 이력) 입력</b>을 진행합니다 — 학생에게 맞는 시간표·커리큘럼 구성에 중요한 자료가 됩니다.</p>
-          <p style="margin:0 0 6px;color:var(--sub);font-size:13.5px">궁금하신 점이 있으시면 언제든지 편하게 연락 주세요. 0507-1399-8155</p>
+          <p style="margin:0 0 6px;color:var(--sub);font-size:13.5px">궁금하신 점이 있으시면 언제든지 편하게 연락 주세요. <a href="tel:0316998111" style="color:inherit">031-699-8111</a></p>
           <p style="margin:6px 0 0;font-weight:800">다올105학원 대표원장 드림 🙏</p>
         </div>
       </div>`;
