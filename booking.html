@@ -75,6 +75,7 @@
   .vbox .len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);color:#fff;font-size:11.5px;font-weight:700;padding:2px 6px;border-radius:5px}
   .vbox iframe{width:100%;height:100%;border:0;display:block}
   .vgo{display:block;text-align:center;margin-top:10px;padding:11px;border-radius:11px;background:var(--brand-soft);color:var(--brand-ink);font-weight:800;font-size:14.5px;text-decoration:none}
+#birth.bad{border-color:#d33;background:#fff5f5}
 </style>
   <link rel="stylesheet" href="mobile-fix.css?v=e768566c"/>
 </head>
@@ -104,7 +105,7 @@
       <div class="row2">
         <div>
           <div class="fl">생년월일 <span class="req">*</span></div>
-          <input id="birth" type="date"/>
+          <input id="birth" inputmode="numeric" autocomplete="bday" maxlength="10" placeholder="숫자만 (예: 100302)"/>
         </div>
         <div>
           <div class="fl">성별 <span class="req">*</span></div>
@@ -423,11 +424,26 @@ let sigEmpty = true;
   });
 })();
 
+/* 생년월일 — 달력 대신 숫자만(2026-11-23 원장 「생년월일 쓰는 걸 더 간소하게」).
+   6자리(100302) · 8자리(20100302) · 2010-03-02 모두 받고, 칸을 벗어나면 2010-03-02 로 맞춰 보여 준다. */
+function birthISO(){
+  const d=$("birth").value.replace(/\D/g,"");
+  let y,m,dd;
+  if(d.length===8){ y=+d.slice(0,4); m=+d.slice(4,6); dd=+d.slice(6,8); }
+  else if(d.length===6){ const yy=+d.slice(0,2); y=(yy<=40?2000:1900)+yy; m=+d.slice(2,4); dd=+d.slice(4,6); }
+  else return "";
+  const t=new Date(Date.UTC(y,m-1,dd));
+  if(y<1990||y>2025||t.getUTCMonth()!==m-1||t.getUTCDate()!==dd) return "";
+  return y+"-"+String(m).padStart(2,"0")+"-"+String(dd).padStart(2,"0");
+}
+$("birth").addEventListener("input",()=>{ const el=$("birth"), v=el.value.replace(/[^\d-]/g,""); if(v!==el.value) el.value=v; });
+$("birth").addEventListener("blur",()=>{ const iso=birthISO(); if(iso) $("birth").value=iso; $("birth").classList.toggle("bad", !!$("birth").value && !iso); });
+
 /* ===== 검증 ===== */
 function missing(){
   const m=[];
   if(!$("name").value.trim()) m.push("학생 이름");
-  if(!EXAM && !$("birth").value) m.push("생년월일");
+  if(!EXAM && !birthISO()) m.push("생년월일");
   if(!$("gender").value) m.push("성별");
   if(!/^01\d{8,9}$/.test($("phone").value.replace(/\D/g,""))) m.push("학부모 연락처");
   if(!$("school").value.trim()) m.push("학교");
@@ -524,7 +540,7 @@ $("submit").addEventListener("click",async()=>{
     student_name:$("name").value.trim(), phone:$("phone").value.replace(/\D/g,""),
     school:$("school").value.trim(), grade:$("grade").value,
     subjects:[...picked.subjects].join(","), level_test_min:testMinutes(),
-    birth:$("birth").value || null, gender:$("gender").value, address:$("addr").value.trim(),
+    birth:birthISO() || null, gender:$("gender").value, address:$("addr").value.trim(),
     reason:(EXAM ? "[시험지 피드백 상담 · 레벨테스트 없음] " : "") + $("reason").value.trim(),
     target_school:$("target").value.trim(), consent:true,
     source: FROM ? "web:" + FROM : "web",   // 입구 집계 — 네이버 플레이스 등 ?from= 꼬리표
