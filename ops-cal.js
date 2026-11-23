@@ -127,15 +127,17 @@
   }
 
   /* ---------- 상담 시각 ---------- */
-  /* 그날 열리는 시각. consult 행이 있으면 그날만 그 값으로 덮는다(요일 규칙 예외). */
-  function slotsOn(d) {
-    const ov = one(d, "consult");
-    if (ov) return (ov.slots || "").split(",").map(s => s.trim())
-                    .filter(s => /^\d{2}:\d{2}$/.test(s)).sort();
+  /* 그날 시각 하나하나({time, open, closedBy}). consult 행이 있으면 그날만 그 값으로 덮는다(요일 규칙 예외).
+     원장 직보·행사(월간 시간표 memo)와 겹치는 시각은 닫힌다 — booking.html 과 같은 계산(consult-slots.js). */
+  function slotDetailOn(d) {
     const C = CS(); if (!C) return [];
-    if (holidayOn(d)) return [];                            // 공휴일은 닫는다
-    return C.forDate(d, { vacations: vacations() });
+    const ov = one(d, "consult");
+    if (!ov && holidayOn(d)) return [];                     // 공휴일은 닫는다
+    return C.detailFor(d, { vacations: vacations(), override: ov ? (ov.slots || "") : null,
+                            busy: C.directorBusy(byDay(d, "memo")) });
   }
+  const slotsOn = d => slotDetailOn(d).filter(x => x.open).map(x => x.time);
+  const closedSlotsOn = d => slotDetailOn(d).filter(x => !x.open);
   const bookedOn = (d, t) => books.find(b => b.slot_date === d && b.slot_time === t) || null;
   const booksOn = d => books.filter(b => b.slot_date === d)
                             .sort((a, b) => (a.slot_time || "") < (b.slot_time || "") ? -1 : 1);
@@ -519,12 +521,12 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     side();
   }
 
-  /* 방학 기간 — 월~목 22시 상담은 이 기간에 자동으로 닫힌다 */
+  /* 방학 기간 — 월~목 상담(16·22시)은 이 기간에 자동으로 닫힌다 */
   async function vacDialog() {
     const list = rows.filter(r => r.kind === "vacation").sort((a, b) => a.d < b.d ? -1 : 1);
     const curTxt = list.length ? list.map(r => r.d + " ~ " + (r.body || r.d)).join("\n") : "(없음)";
     const v = prompt(
-      "방학 기간을 넣으면 그 기간의 월·화·수·목 22시 상담이 자동으로 닫힙니다.\n" +
+      "방학 기간을 넣으면 그 기간의 월·화·수·목 상담(16:00·22:00)이 자동으로 닫힙니다.\n" +
       "금·토는 방학에도 그대로 엽니다.\n\n" +
       "현재 등록된 방학:\n" + curTxt + "\n\n" +
       "새로 넣으려면  2026-07-20~2026-08-16  형식으로 입력하세요.\n" +
@@ -605,7 +607,13 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
 
     /* 상담 시간대 — 요일 규칙대로 자동, 예약된 자리는 X */
     let slotHtml;
-    if (!slots.length) {
+    const shut = closedSlotsOn(d);
+    const shutHtml = shut.length ? '<div class="oc-note">원장 일정과 겹쳐 닫힌 시각 — ' + shut.map(x =>
+        '<b>' + esc(x.time) + '</b> (' + esc(x.closedBy.map(e => e.kind + " " + e.start + "~" + e.end).join(", ")) + ')').join(" · ") +
+        '<br>예약 페이지에서도 닫혀 있습니다. 직보·행사 시간을 바꾸면(대시보드 「월간 시간표」) 다시 열립니다.</div>' : "";
+    if (!slots.length && shut.length) {
+      slotHtml = shutHtml;
+    } else if (!slots.length) {
       slotHtml = '<div class="oc-note">' +
         (hn ? '공휴일이라 상담을 열지 않습니다.'
             : (C && C.closedByVacation(d, vac)) ? '방학이라 이 요일 상담은 닫혀 있습니다.'
@@ -618,7 +626,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
           esc((b.student_name || "예약") + " · " + (b.subjects || "")) + '">' + s + '</button>';
         return '<button type="button" class="oc-s' + (form.time === s ? " on" : "") +
                '" data-pick="' + s + '">' + s + '</button>';
-      }).join("") + '</div>';
+      }).join("") + '</div>' + shutHtml;
     }
 
     const subs = (C ? C.SUBJECTS : []);

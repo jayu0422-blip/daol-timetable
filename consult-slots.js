@@ -6,12 +6,18 @@
  * 예전에는 두 곳이 각자 시각을 들고 있어서, 달력에서 연 시간과 예약 페이지가 보여 주는
  * 시간이 서로 달랐다. 그 상태로 학부모가 신청하면 원장이 없는 시간에 상담이 잡힌다.
  *
- * ── 규칙 (2026-09-03 원장 확정) ────────────────────────────
- *   월·화·수·목   22:00 한 타임          ※ 학기 중에만. 여름·겨울방학이면 닫힘
- *   금            20:00 · 21:00 · 22:00
- *   토            14:00 ~ 20:00
+ * ── 규칙 (2026-11-23 원장 확정 · 상담 시작 시각 기준) ─────────────
+ *   월·화·수·목   16:00 · 22:00          ※ 학기 중에만. 여름·겨울방학이면 닫힘
+ *   금            16:00 · 20:00 · 21:00 · 22:00
+ *   토            12:00 · 13:00 · 14:00 · 15:00
  *   일            없음
- *   모든 타임은 정각, 1시간 단위.
+ *   모든 타임은 정각, 1시간 단위. 공휴일은 각 화면이 닫는다(schedule-cal.js).
+ *   (2026-09-03 옛 규칙: 월~목 22 · 금 20·21·22 · 토 14~20)
+ *
+ * ── 원장 일정과 겹치면 닫힘 ────────────────────────────────
+ *   월간 시간표(ops_calendar kind=memo)에 원장 이름으로 적힌 직전보강·행사와
+ *   상담 1시간이 겹치면 그 시각은 닫는다(정규 수업은 막지 않는다 — SYSTEM face-slots 와 같은 기준).
+ *   다른 입구(진단고사 대면상담 등)에서 잡힌 「바쁜 시간」도 같은 busy 목록으로 넘기면 닫힌다.
  *
  * ── 도착 시각 ──────────────────────────────────────────────
  *   상담 시작 시각은 위 표대로 고정이고, 아이는 레벨테스트 때문에 먼저 온다.
@@ -24,16 +30,22 @@
   /* 요일별 상담 시작 시각. 0=일 … 6=토 */
   var RULE = {
     0: [],
-    1: ["22:00"],
-    2: ["22:00"],
-    3: ["22:00"],
-    4: ["22:00"],
-    5: ["20:00", "21:00", "22:00"],
-    6: ["14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"]
+    1: ["16:00", "22:00"],
+    2: ["16:00", "22:00"],
+    3: ["16:00", "22:00"],
+    4: ["16:00", "22:00"],
+    5: ["16:00", "20:00", "21:00", "22:00"],
+    6: ["12:00", "13:00", "14:00", "15:00"]
   };
 
   /* 방학이면 닫히는 요일 — 월·화·수·목. 금·토는 방학에도 연다. */
   var TERM_ONLY = [1, 2, 3, 4];
+
+  /* 상담 한 타임 길이(분) — 원장 일정과 겹치는지 볼 때 쓴다 */
+  var CONSULT_MIN = 60;
+  /* 원장 이름(월간 시간표 memo 의 who) · 상담을 닫는 일정 종류 */
+  var DIRECTOR = "윤재영";
+  var BLOCKING_TYPES = ["직보", "행사"];
 
   /* 레벨테스트가 있는 과목과 소요 시간(분) */
   var TEST_SUBJECTS = ["국어", "영어", "수학"];
@@ -49,6 +61,8 @@
   var pad = function (n) { return String(n).padStart(2, "0"); };
   var toMin = function (t) { var m = String(t).split(":"); return (+m[0]) * 60 + (+m[1] || 0); };
   var fromMin = function (x) { return pad(Math.floor(x / 60)) + ":" + pad(x % 60); };
+  var HM = /^(\d{1,2}):(\d{2})$/;
+  var normHM = function (t) { var m = HM.exec(String(t || "").trim()); return m ? pad(+m[1]) + ":" + m[2] : null; };
 
   /* "YYYY-MM-DD" → 요일 (로컬 시간대로 해석. new Date("...") 는 UTC 로 읽혀 하루 밀린다) */
   function dowOf(isoStr) {
@@ -67,16 +81,84 @@
     return false;
   }
 
-  /* 그 날 열리는 상담 시각 목록.
-     opts.vacations  방학 구간 배열
-     opts.ignoreVacation  true 면 방학이어도 규칙대로 (달력에서 예외로 열 때) */
-  function forDate(isoStr, opts) {
+  /* "20:00" · "20:00-22:00" → {start,end}. 끝이 없거나 시작보다 앞이면 2시간(월간 시간표 exam-ops.js 와 같다) */
+  function parseSpan(slots) {
+    var m = /^(\d{1,2}:\d{2})?\s*[-~]?\s*(\d{1,2}:\d{2})?$/.exec(String(slots || "").trim());
+    if (!m || !m[1]) return null;
+    var s = toMin(m[1]), e = m[2] ? toMin(m[2]) : NaN;
+    if (isNaN(e) || e <= s) e = s + 120;
+    return { start: fromMin(s), end: fromMin(e) };
+  }
+
+  /* 월간 시간표 memo 행 → 상담을 닫는 원장 일정 목록 [{date,start,end,kind,src}]
+     rows = ops_calendar 행 배열(kind/who/d/slots/body). 원장 이름 · 직보/행사만 고른다. */
+  function directorBusy(rows, director) {
+    var who = director || DIRECTOR, out = [];
+    (rows || []).forEach(function (r) {
+      if (!r || (r.kind || "memo") !== "memo" || r.who !== who || !r.d) return;
+      var b = {};
+      try { b = JSON.parse(r.body || "{}") || {}; } catch (e) { b = {}; }
+      var t = b.t || "메모";
+      if (BLOCKING_TYPES.indexOf(t) < 0) return;
+      var sp = parseSpan(r.slots);
+      if (!sp) return;
+      out.push({ date: r.d, start: sp.start, end: sp.end, kind: t === "직보" ? "직전보강" : "행사", src: "memo" });
+    });
+    return out;
+  }
+
+  /* 바쁜 시간 목록을 한 모양으로 — {date|d, start|from|time, end|to, kind|type}.
+     end 가 없으면 상담 한 타임(60분)으로 본다. 모양이 틀린 줄은 버린다. */
+  function normBusy(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (x) {
+      if (!x) return;
+      var date = String(x.date || x.d || "").slice(0, 10).replace(/\//g, "-");
+      var start = normHM(x.start || x.from || x.time);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !start) return;
+      var end = normHM(x.end || x.to);
+      if (!end || toMin(end) <= toMin(start)) end = fromMin(toMin(start) + CONSULT_MIN);
+      out.push({ date: date, start: start, end: end, kind: String(x.kind || x.type || "일정"), src: x.src || "api" });
+    });
+    return out;
+  }
+
+  /* date 의 time 에 상담(60분)을 넣으면 겹치는 바쁜 시간 */
+  function conflictsAt(isoStr, time, busy) {
+    var a = toMin(time), b = a + CONSULT_MIN;
+    return (busy || []).filter(function (e) {
+      return e.date === isoStr && toMin(e.start) < b && a < toMin(e.end);
+    });
+  }
+
+  /* 요일 규칙(또는 그날 예외)만 본 그날 시각.
+     opts.override  그날만 쓰는 시각 문자열("20:00,21:00") — 빈 문자열이면 그날 닫음, null/undefined 면 요일 규칙 */
+  function baseFor(isoStr, opts) {
     opts = opts || {};
+    if (opts.override != null) {
+      return String(opts.override).split(",").map(normHM).filter(Boolean).sort();
+    }
     var dow = dowOf(isoStr);
     var base = RULE[dow] || [];
     if (!base.length) return [];
     if (!opts.ignoreVacation && TERM_ONLY.indexOf(dow) >= 0 && inVacation(isoStr, opts.vacations)) return [];
     return base.slice();
+  }
+
+  /* 그 날 시각 하나하나의 상태 — [{time, open, closedBy:[바쁜 시간]}]
+     opts.vacations · opts.override · opts.ignoreVacation 은 baseFor 와 같고,
+     opts.busy = 원장 직보·행사 + 다른 입구 예약(바쁜 시간) — 겹치면 닫힘 */
+  function detailFor(isoStr, opts) {
+    opts = opts || {};
+    return baseFor(isoStr, opts).map(function (t) {
+      var hits = conflictsAt(isoStr, t, opts.busy);
+      return { time: t, open: hits.length === 0, closedBy: hits };
+    });
+  }
+
+  /* 그 날 열리는 상담 시각 목록(열린 것만) */
+  function forDate(isoStr, opts) {
+    return detailFor(isoStr, opts).filter(function (x) { return x.open; }).map(function (x) { return x.time; });
   }
 
   /* 그 요일이 방학 때문에 닫힌 건지(= 학기 중이면 열리는 날인지) */
@@ -109,12 +191,15 @@
   }
 
   /* 규칙 자체를 사람 말로 — 화면에 그대로 띄운다 */
-  var RULE_TEXT = "월·화·수·목 22:00 (학기 중) · 금 20:00~22:00 · 토 14:00~20:00 · 일요일 없음";
+  var RULE_TEXT = "월~목 16:00 · 22:00 (학기 중) · 금 16:00 · 20:00 · 21:00 · 22:00 · 토 12:00~15:00 · 일요일 없음 · 원장 직보·행사와 겹치면 닫힘";
 
   window.DaolConsultSlots = {
     RULE: RULE, TERM_ONLY: TERM_ONLY, RULE_TEXT: RULE_TEXT,
     SUBJECTS: SUBJECTS, TEST_SUBJECTS: TEST_SUBJECTS, TEST_MIN: TEST_MIN,
-    forDate: forDate, closedByVacation: closedByVacation, inVacation: inVacation,
+    CONSULT_MIN: CONSULT_MIN, DIRECTOR: DIRECTOR, BLOCKING_TYPES: BLOCKING_TYPES,
+    forDate: forDate, detailFor: detailFor, baseFor: baseFor,
+    directorBusy: directorBusy, normBusy: normBusy, conflictsAt: conflictsAt, parseSpan: parseSpan,
+    closedByVacation: closedByVacation, inVacation: inVacation,
     testMinutes: testMinutes, arriveTime: arriveTime, describe: describe,
     dowOf: dowOf, toMin: toMin, fromMin: fromMin
   };

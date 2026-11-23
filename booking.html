@@ -174,7 +174,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=72ddcbd2"></script>
 <script src="schedule-cal.js?v=b0250ad9"></script>
-<script src="consult-slots.js?v=309f1c68"></script>
+<script src="consult-slots.js?v=bd6be493"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
    시각은 consult-slots.js 한 곳에서만 정한다. 대시보드 월간 일정표와 같은 원본을 써야
@@ -190,6 +190,15 @@ const sb = useSupa ? window.supabase.createClient(cfg.url, cfg.anonKey) : null;
 let picked = {subjects:new Set(), date:null, time:null};
 let taken = {};   // "YYYY-MM-DD" -> Set(times)
 let VACATIONS = [];   // [["2026-07-20","2026-08-16"], …] — 방학 중 월~목 상담은 닫힌다
+let OVERRIDES = {};   // "YYYY-MM-DD" -> "20:00,21:00" — 대시보드 달력 「이 날만 열기/닫기」(빈 값 = 그날 닫음)
+let BUSY = [];        // 원장 직보·행사 + 다른 입구 예약 [{date,start,end,kind}] — 겹치는 시각은 닫는다
+
+/* 다른 입구(진단고사 대면상담 · 정시 등)에서 잡힌 원장 시간 — 「바쁜 시간 API」(개인정보 없이 시각·종류만).
+   주소가 비어 있으면 부르지 않는다. 3초 안에 답이 없거나 실패하면 지금처럼(이 장부만 보고) 연다 — 신청이 막히지 않게. */
+const BUSY_API = "";
+const BUSY_TIMEOUT_MS = 3000;
+/* 신청이 저장되면 원장·인포 두 폰에 바로 문자(받는 번호는 워커 코드에 고정). 실패해도 접수는 그대로다. */
+const NOTIFY_API = "https://daol105-booking-notify.daol105.workers.dev/notify";
 
 /* 공휴일이면 닫는다. 원장 대시보드 달력과 같은 원본(schedule-cal.js)을 쓴다.
    이게 없으면 추석 연휴에 학부모가 신청해 놓고 그날 밤 학원에 온다. */
@@ -286,8 +295,9 @@ function buildDays(){
     const d=new Date(today); d.setDate(today.getDate()+i);
     const dow=d.getDay();
     const key=iso(d);
-    if(isHoliday(key)) continue;                   // 공휴일은 닫음(대시보드와 같은 기준)
-    const slots = CS.forDate(key, {vacations: VACATIONS}).filter(t => !isPast(key, t));
+    const ov = Object.prototype.hasOwnProperty.call(OVERRIDES, key) ? OVERRIDES[key] : null;
+    if(ov == null && isHoliday(key)) continue;     // 공휴일은 닫음(대시보드와 같은 기준 — 그날 예외로 연 날만 연다)
+    const slots = CS.forDate(key, {vacations: VACATIONS, override: ov, busy: BUSY}).filter(t => !isPast(key, t));
     if(!slots.length) continue;                    // 일요일·방학 중 평일·지난 시각은 열지 않음
     const el=document.createElement("div"); el.className="day";
     const sat = dow===6 ? '<span class="sat">토</span>' : '';
@@ -406,6 +416,46 @@ async function loadVacations(){
     VACATIONS = (data||[]).map(r=>[r.d, r.body||r.d]);
   }catch(e){ /* 표가 아직 없으면 방학 없음으로 본다 */ }
 }
+/* 대시보드 달력의 「이 날만 열기/닫기」(kind=consult)와 원장 직보·행사(kind=memo, who=원장)를 읽는다.
+   날짜·시각·종류만 가져온다(학생 정보 없음). 못 읽으면 요일 규칙대로 연다. */
+async function loadDayRules(){
+  if(!useSupa) return;
+  const today=iso(new Date());
+  try{
+    const [ov, memo] = await Promise.all([
+      sb.from("ops_calendar").select("d,slots").eq("kind","consult").gte("d",today),
+      sb.from("ops_calendar").select("d,kind,who,slots,body").eq("kind","memo").eq("who",CS.DIRECTOR).gte("d",today)
+    ]);
+    OVERRIDES = {};
+    (ov.data||[]).forEach(r=>{ OVERRIDES[r.d] = r.slots || ""; });
+    BUSY = BUSY.filter(b=>b.src!=="memo").concat(CS.directorBusy(memo.data||[]));
+  }catch(e){ /* 표가 없거나 연결이 끊기면 요일 규칙만 쓴다 */ }
+}
+/* 바쁜 시간 API — 응답 모양은 busy_api_형식_1123.md 가 정해지면 맞춘다(지금은 [{date,start,end,kind}] 또는 {busy:[…]}). */
+async function loadBusyApi(){
+  if(!BUSY_API) return;
+  const ctl = ("AbortController" in window) ? new AbortController() : null;
+  const timer = setTimeout(()=>{ if(ctl) ctl.abort(); }, BUSY_TIMEOUT_MS);
+  try{
+    const r = await fetch(BUSY_API, {cache:"no-store", signal: ctl ? ctl.signal : undefined});
+    if(!r.ok) return;
+    const j = await r.json();
+    const list = CS.normBusy(Array.isArray(j) ? j : (j && (j.busy || j.items)) || []);
+    BUSY = BUSY.filter(b=>b.src!=="api").concat(list.map(b=>Object.assign(b,{src:"api"})));
+  }catch(e){ /* 3초 넘거나 실패 → 이 장부만 보고 연다 */ }
+  finally{ clearTimeout(timer); }
+}
+/* 저장 성공 직후 두 폰 알림 — 기다리지 않는다(keepalive 로 화면이 바뀌어도 끝까지 간다). */
+function notifyPhones(rec){
+  if(!NOTIFY_API) return;
+  try{
+    /* text/plain = 사전 확인(preflight) 없는 단순 요청 — keepalive 와 같이 써도 모든 브라우저에서 나간다. 워커가 JSON 으로 읽는다. */
+    fetch(NOTIFY_API, {method:"POST", keepalive:true, headers:{"content-type":"text/plain;charset=UTF-8"},
+      body: JSON.stringify({date:rec.slot_date, time:rec.slot_time, arrive:rec.arrive_time, name:rec.student_name,
+        grade:rec.grade, phone:rec.phone, subjects:rec.subjects, test_min:rec.level_test_min, mode: EXAM ? "exam" : ""})
+    }).catch(()=>{});
+  }catch(e){}
+}
 
 $("submit").addEventListener("click",async()=>{
   const btn=$("submit"); btn.disabled=true; btn.textContent="예약 중…";
@@ -432,6 +482,7 @@ $("submit").addEventListener("click",async()=>{
       if(error.code==="23505"){ alert("방금 그 시간이 마감됐어요. 다른 시간을 선택해 주세요."); await refreshSlots(); return; }
       throw error;
     }
+    notifyPhones(rec);
     const arr=arriveTime(), tm=rec.level_test_min;
     document.getElementById("app").innerHTML =
       `<div style="max-width:600px;margin:30px auto;padding:0 4px">
@@ -468,7 +519,7 @@ $("submit").addEventListener("click",async()=>{
   }
 });
 
-async function init(){ await Promise.all([loadTaken(), loadVacations()]); buildDays(); updateBtn(); }
+async function init(){ await Promise.all([loadTaken(), loadVacations(), loadDayRules(), loadBusyApi()]); buildDays(); updateBtn(); }
 if (!(EXAM && EXAM_CLOSED)) init();   // 마감 화면에서는 예약 달력을 만들지 않는다
 </script>
 </body>
