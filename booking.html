@@ -174,7 +174,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=72ddcbd2"></script>
 <script src="schedule-cal.js?v=b0250ad9"></script>
-<script src="consult-slots.js?v=bd6be493"></script>
+<script src="consult-slots.js?v=17d5809d"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
    시각은 consult-slots.js 한 곳에서만 정한다. 대시보드 월간 일정표와 같은 원본을 써야
@@ -193,10 +193,6 @@ let VACATIONS = [];   // [["2026-07-20","2026-08-16"], …] — 방학 중 월~�
 let OVERRIDES = {};   // "YYYY-MM-DD" -> "20:00,21:00" — 대시보드 달력 「이 날만 열기/닫기」(빈 값 = 그날 닫음)
 let BUSY = [];        // 원장 직보·행사 + 다른 입구 예약 [{date,start,end,kind}] — 겹치는 시각은 닫는다
 
-/* 다른 입구(진단고사 대면상담 · 정시 등)에서 잡힌 원장 시간 — 「바쁜 시간 API」(개인정보 없이 시각·종류만).
-   주소가 비어 있으면 부르지 않는다. 3초 안에 답이 없거나 실패하면 지금처럼(이 장부만 보고) 연다 — 신청이 막히지 않게. */
-const BUSY_API = "";
-const BUSY_TIMEOUT_MS = 3000;
 /* 신청이 저장되면 원장·인포 두 폰에 바로 문자(받는 번호는 워커 코드에 고정). 실패해도 접수는 그대로다. */
 const NOTIFY_API = "https://daol105-booking-notify.daol105.workers.dev/notify";
 
@@ -431,19 +427,22 @@ async function loadDayRules(){
     BUSY = BUSY.filter(b=>b.src!=="memo").concat(CS.directorBusy(memo.data||[]));
   }catch(e){ /* 표가 없거나 연결이 끊기면 요일 규칙만 쓴다 */ }
 }
-/* 바쁜 시간 API — 응답 모양은 busy_api_형식_1123.md 가 정해지면 맞춘다(지금은 [{date,start,end,kind}] 또는 {busy:[…]}). */
+/* 다른 입구(진단고사 대면상담 · 정시 · 면접 · 직보 등)에서 잡힌 원장 시간 — 바쁜 시간 API(개인정보 없이 시각·종류만).
+   읽는 법은 consult-slots.js fetchBusy 한 곳(형식: busy_api_형식_1123.md). 3초 안에 답이 없거나 실패하면
+   지금처럼(이 장부만 보고) 연다 — 신청이 막히지 않게. sources 에 error 가 있어도 받은 것만큼은 닫는다.
+   돌려주는 값: 읽었으면 true, 못 읽었으면 false(그때는 BUSY 의 api 몫을 건드리지 않는다). */
 async function loadBusyApi(){
-  if(!BUSY_API) return;
-  const ctl = ("AbortController" in window) ? new AbortController() : null;
-  const timer = setTimeout(()=>{ if(ctl) ctl.abort(); }, BUSY_TIMEOUT_MS);
-  try{
-    const r = await fetch(BUSY_API, {cache:"no-store", signal: ctl ? ctl.signal : undefined});
-    if(!r.ok) return;
-    const j = await r.json();
-    const list = CS.normBusy(Array.isArray(j) ? j : (j && (j.busy || j.items)) || []);
-    BUSY = BUSY.filter(b=>b.src!=="api").concat(list.map(b=>Object.assign(b,{src:"api"})));
-  }catch(e){ /* 3초 넘거나 실패 → 이 장부만 보고 연다 */ }
-  finally{ clearTimeout(timer); }
+  const t0 = new Date(), t1 = new Date(); t1.setDate(t0.getDate() + DAYS_AHEAD + 1);
+  const list = await CS.fetchBusy(iso(t0), iso(t1));
+  if(!list) return false;
+  BUSY = BUSY.filter(b=>b.src!=="api").concat(list);
+  return true;
+}
+/* 저장 직전 확인 — 고른 시각이 방금 다른 입구에서 잡혔는가(바쁜 시간 API 를 다시 읽어 본다). 못 읽으면 막지 않는다. */
+async function slotStillOpen(d, t){
+  if(!(await loadBusyApi())) return true;
+  const ov = Object.prototype.hasOwnProperty.call(OVERRIDES, d) ? OVERRIDES[d] : null;
+  return CS.forDate(d, {vacations: VACATIONS, override: ov, busy: BUSY}).indexOf(t) >= 0;
 }
 /* 저장 성공 직후 두 폰 알림 — 기다리지 않는다(keepalive 로 화면이 바뀌어도 끝까지 간다). */
 function notifyPhones(rec){
@@ -475,6 +474,11 @@ $("submit").addEventListener("click",async()=>{
     // 막판 중복 확인
     const {data:dup}=await sb.from("booked_slots").select("slot_date").eq("slot_date",rec.slot_date).eq("slot_time",rec.slot_time).limit(1);
     if(dup&&dup.length){ alert("방금 다른 분이 그 시간을 예약했어요. 다른 시간을 선택해 주세요."); await refreshSlots(); return; }
+    if(!(await slotStillOpen(rec.slot_date, rec.slot_time))){
+      alert("방금 그 시간에 다른 상담이 잡혔어요. 다른 시간을 선택해 주세요.");
+      picked.date=null; picked.time=null; btn.textContent="상담 예약하기";
+      buildDays(); renderConfirm(); updateBtn(); return;
+    }
     const {error}=await sb.from("bookings").insert(rec);
     if(error){
       /* 같은 시간대를 동시에 눌렀을 때 DB 유니크 제약(23505)이 걸린다.

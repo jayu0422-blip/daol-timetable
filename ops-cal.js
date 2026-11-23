@@ -36,6 +36,9 @@
 
   let sb = null, useDB = false, bookOK = false,
       rows = [], books = [], cur = null, sel = null, host = null, booted = false;
+  /* 다른 입구(진단고사 대면상담 · 정시 · 면접 등)의 원장 바쁜 시간 — consult-slots.js fetchBusy(허브 API, 3초 제한).
+     못 읽으면 빈 목록 = 지금처럼 이 장부만 보고 연다. */
+  let extBusy = [];
   /* 상담 입력 폼의 임시 상태 — 다시 그려도 입력이 날아가지 않게 밖에 둔다 */
   let form = { date: null, time: "", name: "", school: "", div: "고등", grade: "", phone: "", subs: [] };
 
@@ -134,7 +137,7 @@
     const ov = one(d, "consult");
     if (!ov && holidayOn(d)) return [];                     // 공휴일은 닫는다
     return C.detailFor(d, { vacations: vacations(), override: ov ? (ov.slots || "") : null,
-                            busy: C.directorBusy(byDay(d, "memo")) });
+                            busy: C.directorBusy(byDay(d, "memo")).concat(extBusy.filter(b => b.date === d)) });
   }
   const slotsOn = d => slotDetailOn(d).filter(x => x.open).map(x => x.time);
   const closedSlotsOn = d => slotDetailOn(d).filter(x => !x.open);
@@ -162,12 +165,15 @@
       if (error) { useDB = false; rows = lsRead(); } else rows = data || [];
     } else rows = lsRead();
 
+    const busyP = (CS() && CS().fetchBusy) ? CS().fetchBusy(todayISO(), addDays(todayISO(), 90)) : Promise.resolve(null);
     books = [];
     if (bookOK) {
       const from = addDays(todayISO(), -120);
       const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
       if (!error) books = data || [];
     }
+    const busy = await busyP;
+    if (busy) extBusy = busy;
   }
 
   async function save(row) {

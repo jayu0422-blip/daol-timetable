@@ -17,7 +17,8 @@
  * ── 원장 일정과 겹치면 닫힘 ────────────────────────────────
  *   월간 시간표(ops_calendar kind=memo)에 원장 이름으로 적힌 직전보강·행사와
  *   상담 1시간이 겹치면 그 시각은 닫는다(정규 수업은 막지 않는다 — SYSTEM face-slots 와 같은 기준).
- *   다른 입구(진단고사 대면상담 등)에서 잡힌 「바쁜 시간」도 같은 busy 목록으로 넘기면 닫힌다.
+ *   다른 입구(진단고사 대면상담 · 정시 · 면접 등)에서 잡힌 「바쁜 시간」은 fetchBusy()(허브 API)로 읽어
+ *   같은 busy 목록으로 넘기면 닫힌다. 허브가 3초 안에 답하지 않으면 지금처럼 연다.
  *
  * ── 도착 시각 ──────────────────────────────────────────────
  *   상담 시작 시각은 위 표대로 고정이고, 아이는 레벨테스트 때문에 먼저 온다.
@@ -123,6 +124,30 @@
     return out;
   }
 
+  /* ── 바쁜 시간 API (다른 입구에서 잡힌 원장 시간, 개인정보 없음) ──
+     형식: F:\작업\01_학원운영\상담소통_진단_1123\busy_api_형식_1123.md — 허브 = 진단고사 워커 GET /api/busy?from&to
+     → {ok:true, items:[{date,start,end,kind,label,owner?}], sources:{…}}
+     · kind=newconsult 는 이 앱의 bookings(booked_slots)라 각 화면이 이미 「예약됨」으로 그리므로 뺀다.
+     · 정시(owner=unconfirmed)도 허브 권장대로 닫는다.
+     · 3초 안에 답이 없거나 모양이 틀리면 null → 화면은 지금처럼(자기 장부만 보고) 연다. */
+  var BUSY_API = "https://daol105-jindan.daol105.workers.dev/api/busy";
+  var BUSY_TIMEOUT_MS = 3000;
+  function fetchBusy(from, to) {
+    if (!BUSY_API || typeof fetch !== "function") return Promise.resolve(null);
+    var ctl = (typeof AbortController === "function") ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, BUSY_TIMEOUT_MS);
+    var url = BUSY_API + "?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
+    return fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || j.ok !== true || !Array.isArray(j.items)) return null;
+        return normBusy(j.items.filter(function (x) { return x && x.kind !== "newconsult"; })
+          .map(function (x) { return { date: x.date, start: x.start, end: x.end, kind: x.label || x.kind, src: "api" }; }));
+      })
+      .catch(function () { return null; })
+      .then(function (v) { clearTimeout(timer); return v; });
+  }
+
   /* date 의 time 에 상담(60분)을 넣으면 겹치는 바쁜 시간 */
   function conflictsAt(isoStr, time, busy) {
     var a = toMin(time), b = a + CONSULT_MIN;
@@ -199,6 +224,7 @@
     CONSULT_MIN: CONSULT_MIN, DIRECTOR: DIRECTOR, BLOCKING_TYPES: BLOCKING_TYPES,
     forDate: forDate, detailFor: detailFor, baseFor: baseFor,
     directorBusy: directorBusy, normBusy: normBusy, conflictsAt: conflictsAt, parseSpan: parseSpan,
+    BUSY_API: BUSY_API, BUSY_TIMEOUT_MS: BUSY_TIMEOUT_MS, fetchBusy: fetchBusy,
     closedByVacation: closedByVacation, inVacation: inVacation,
     testMinutes: testMinutes, arriveTime: arriveTime, describe: describe,
     dowOf: dowOf, toMin: toMin, fromMin: fromMin
