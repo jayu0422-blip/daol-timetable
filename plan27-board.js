@@ -176,21 +176,21 @@ const B27_CSS = `
 .b27-wh{font-weight:800;text-align:center;padding:8px 0;background:#fff7ed;border-bottom:2px solid #374151;font-size:14px}
 .b27-wh.sat{color:#2563eb}.b27-wh.sun{color:#dc2626}
 .b27-tc,.b27-col{position:relative;border-left:1px solid #eef0f3}
-.b27-t{position:absolute;right:6px;font-size:11px;color:#6b7280;transform:translateY(-6px)}
+.b27-t{position:absolute;right:6px;font-size:11px;color:#5a6278;transform:translateY(-6px)}
 .b27-line{position:absolute;left:0;right:0;border-top:1px solid #eef0f3}
 .b27-blk{position:absolute;border-radius:8px;padding:4px 6px;font-size:11px;line-height:1.25;overflow:hidden;background:var(--bg);color:#1f2937;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .b27-blk .b27-who{font-weight:800;font-size:11px}
 .b27-blk .b27-nm{font-weight:800;font-size:12px}
 .b27-blk .b27-tm{font-size:10.5px}
-.b27-blk .b27-st{font-size:10px;font-weight:700;opacity:.85}
+.b27-blk .b27-st{font-size:10px;font-weight:700}
 .b27-tag{font-size:9.5px;background:rgba(255,255,255,.7);border-radius:3px;padding:0 3px}
 .st-확정{border:2px solid #1f2937}
 .st-작성중{border:2px dashed #1f2937}
 .b27-blk.st-가안{border:2px dashed #94a3b8;background:repeating-linear-gradient(135deg,var(--bg) 0 7px,#fff 7px 12px)}
-.b27-blk.st-불확실,.b27-blk.st-조사중,.b27-blk.st-협의,.b27-blk.st-미응답{border:2px dotted #9ca3af;background:repeating-linear-gradient(135deg,#f3f4f6 0 7px,#fff 7px 12px);color:#6b7280}
+.b27-blk.st-불확실,.b27-blk.st-조사중,.b27-blk.st-협의,.b27-blk.st-미응답{border:2px dotted #9ca3af;background:repeating-linear-gradient(135deg,#f3f4f6 0 7px,#fff 7px 12px);color:#5a6278}
 .b27-blk.clinic{background-image:repeating-linear-gradient(45deg,rgba(109,75,196,.18) 0 4px,transparent 4px 9px)}
 .b27-lg.st-가안{border:2px dashed #94a3b8;background:repeating-linear-gradient(135deg,#fde7d0 0 6px,#fff 6px 10px)}
-.b27-lg.st-미응답{border:2px dotted #9ca3af;background:repeating-linear-gradient(135deg,#f3f4f6 0 6px,#fff 6px 10px);color:#6b7280}
+.b27-lg.st-미응답{border:2px dotted #9ca3af;background:repeating-linear-gradient(135deg,#f3f4f6 0 6px,#fff 6px 10px);color:#5a6278}
 .b27-lg.clinic{border:1px solid #c4b5fd;background:repeating-linear-gradient(45deg,rgba(109,75,196,.2) 0 4px,#fff 4px 9px)}
 .b27-k.st-확정,.b27-k.st-작성중{border-width:2px}
 .b27-alert{padding:10px 14px;border-radius:10px;font-weight:700;margin-bottom:10px}
@@ -202,6 +202,6 @@ const B27_CSS = `
 .b27-pill.st-확정{background:#1f2937;color:#fff;border:0}
 .b27-pill.st-작성중{background:#fff;border:1px dashed #1f2937}
 .b27-pill.st-가안{background:#fde7d0;border:0}
-.b27-pill.st-불확실,.b27-pill.st-조사중,.b27-pill.st-협의,.b27-pill.st-미응답{background:#f3f4f6;color:#6b7280;border:0}
+.b27-pill.st-불확실,.b27-pill.st-조사중,.b27-pill.st-협의,.b27-pill.st-미응답{background:#f3f4f6;color:#5a6278;border:0}
 .b27-body h2{margin:6px 0 10px}
 `;

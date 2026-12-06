@@ -12,18 +12,16 @@
 <style>
 :root{
   --c-mine:#1a2747; --c-mine-ink:#ffffff; --c-fix:#dce6f5; --c-fix-line:#5f7fb5; --c-tent:#c27a1a; --c-tent-bg:#fff7ea;
-  --ground:#f4f2ec; --surface:#ffffff; --raise:#fbfaf7; --ink:#141c33; --ink2:#5a6278; --ink3:#8b91a1; --line:#e3ded2; --line2:#efebe2;
-  --navy:#1a2747; --navy2:#26375f; --on-navy:#f3efe4; --brass:#9c7a3c; --brass-soft:#f3ecdc;
+  --ground:#f4f2ec; --surface:#ffffff; --raise:#fbfaf7; --ink:#141c33; --ink2:#5a6278; --ink3:#62687b; --line:#e3ded2; --line2:#efebe2;
+  --navy:#1a2747; --navy2:#26375f; --on-navy:#f3efe4; --brass:#80622c; --brass-soft:#f3ecdc;
+  /* 원장 12/6 — 어두운 설정 기기도 이제 밝은 화면이라 작은 회색(--ink3) · 금색(--brass) 글자를 밝은 바탕 어디서나 4.5:1 넘게(예전 #8b91a1 · #9c7a3c) */
   --ok:#1e7348; --ok-bg:#e4f2ea; --warn:#9a5a00; --warn-bg:#fbf0dc; --talk:#b0351f; --talk-bg:#fbe7e2;
   --gold:var(--brass); --gold-soft:var(--brass-soft);
   --shadow:0 1px 2px rgba(20,28,51,.05),0 8px 24px -12px rgba(20,28,51,.18);
   --f-body:"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif; --f-title:var(--f-body);
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --ground:#0f131c; --surface:#171d2a; --raise:#1c2333; --ink:#e9ecf3; --ink2:#a6adbf; --ink3:#7a8297; --line:#2b3346; --line2:#232a3a;
-  --navy:#c9d5f2; --navy2:#aebfe8; --on-navy:#0f131c; --brass:#d6b26c; --brass-soft:#2b2516;
-  --ok:#86d3a9; --ok-bg:#15301f; --warn:#f0bd6a; --warn-bg:#33270f; --talk:#f29a8b; --talk-bg:#3a1c17;
-  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px -14px rgba(0,0,0,.6)}}
+/* 원장 12/6 「시간표 대시보드가 왜 검정색 배경인지 우리 UI 에 맞게」 — PC · 휴대폰이 어두운 모드여도 늘 밝게.
+   어두운 색은 <html data-theme="dark"> 를 붙였을 때만(고를 때만) 쓴다. */
 :root[data-theme="dark"]{
   --ground:#0f131c; --surface:#171d2a; --raise:#1c2333; --ink:#e9ecf3; --ink2:#a6adbf; --ink3:#7a8297; --line:#2b3346; --line2:#232a3a;
   --navy:#c9d5f2; --navy2:#aebfe8; --on-navy:#0f131c; --brass:#d6b26c; --brass-soft:#2b2516;
@@ -154,7 +152,7 @@ textarea{min-height:96px;resize:vertical}
 .pick-times select{width:auto;min-width:168px;flex:1}
 .pick-times span{font-size:13px;color:var(--ink2)}
 .pick-sum{font-size:13px;font-weight:600;color:var(--ok);background:var(--ok-bg);border-radius:8px;padding:8px 12px;line-height:1.6}
-.pick-sum b{display:block;font-size:11.5px;letter-spacing:.04em;opacity:.8}
+.pick-sum b{display:block;font-size:11.5px;letter-spacing:.04em}
 .pick-head{display:flex;align-items:center;gap:8px}
 .pick-type{font-size:12px;font-weight:700;color:var(--navy);background:color-mix(in srgb,var(--navy) 9%,var(--surface));border-radius:6px;padding:2px 8px}
 .pick-row.cli{background:repeating-linear-gradient(135deg,var(--raise) 0 8px,color-mix(in srgb,var(--brass) 6%,var(--raise)) 8px 16px)}
@@ -187,7 +185,7 @@ textarea{min-height:96px;resize:vertical}
 .dp-row.hit{border-left-color:var(--talk)} .dp-row.hit .nm small{color:var(--talk)}
 .dp-row.soft{border-left-color:var(--warn)} .dp-row.soft .nm small{color:var(--warn)}
 .dp-row.exempt .nm small{color:var(--ink3);font-weight:500}
-.dp-row.was{opacity:.6} .dp-row.was time{text-decoration:line-through}
+.dp-row.was{color:var(--ink2)} .dp-row.was time{text-decoration:line-through}
 .dp-none{font-size:12px;color:var(--ink3);padding:2px 8px}
 .tg{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
 .tg.fix{border:1px solid var(--ink3);color:var(--ink2)} .tg.tent{border:1px dashed var(--ink3);color:var(--ink2)} .tg.old{color:var(--ink3)} .tg.cli{border:1px solid var(--brass);color:var(--brass)}
@@ -211,7 +209,7 @@ textarea{min-height:96px;resize:vertical}
 .pl-d{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums} .pl-cell.red .pl-d{color:#c2412d} .pl-cell.blue .pl-d{color:#2f62c4}
 .pl-holi{font-size:10.5px;color:#c2412d;font-weight:600}
 .pl-ev{display:block;font-size:11px;font-weight:700;line-height:1.3;color:var(--fg);background:var(--bg);border-left:3px solid var(--fg);border-radius:3px;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pl-ev.m,.pl-ev.e{border-left-style:dotted;opacity:.85}
+.pl-ev.m,.pl-ev.e{border-left-style:dotted}
 .pl-more{font-size:10.5px;color:var(--ink3)}
 .pl-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .pl-list li{display:grid;grid-template-columns:120px 1fr;gap:12px;border:1px solid var(--line2);border-left:4px solid var(--fg);border-radius:6px 12px 12px 6px;padding:10px 12px;background:var(--surface)}
@@ -219,7 +217,7 @@ textarea{min-height:96px;resize:vertical}
 .pl-type{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--fg);background:var(--bg);border-radius:999px;padding:1px 8px}
 .pl-body b{display:block;font-size:14.5px} .pl-body p{margin:3px 0 0;font-size:13px;color:var(--ink2);line-height:1.55}
 .pl-flag{display:inline-block;margin-top:5px;font-size:12.5px;font-weight:700;color:#b4361f;background:#fbe7e2;border:1px solid #f2b8ab;border-radius:6px;padding:2px 8px}
-.pl-link{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:#fff;background:#a1700f;border-radius:8px;padding:5px 12px;text-decoration:none}
+.pl-link{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:#fff;background:#8a5f0c;border-radius:8px;padding:5px 12px;text-decoration:none}
 @media (max-width:600px){.pl-list li{grid-template-columns:1fr;gap:4px}.pl-cell{min-height:70px}}
 /* 주간 시간표 */
 .dtabs[hidden]{display:none}
@@ -245,7 +243,7 @@ textarea{min-height:96px;resize:vertical}
 .blk.mine{background:var(--c-mine);border:2px solid var(--c-mine);color:var(--c-mine-ink)}
 .blk.fixed{background:var(--c-fix);border:1.5px solid var(--c-fix-line);color:#1b2540}
 .blk.tent{background:repeating-linear-gradient(135deg,var(--c-tent-bg) 0 5px,#fde9c8 5px 10px);border:1.5px dashed var(--c-tent);color:#4a3210}
-.blk.old{background:#f1f1ef;border:1px dotted #8b91a1;color:#5a6278}
+.blk.old{background:#f1f1ef;border:1px dotted #8b91a1;color:#5a6278} .blk.old small{opacity:1} /* 2026 운영 칸 시간 글자 4.5:1(원장 12/6 밝은 화면) */
 /* 클리닉 = 보라 빗금(어느 반이든 같음). 테두리로 상태 구분: 남색 굵은 실선 내 반 / 보라 실선 확정 / 주황 점선 가안 */
 .blk.cli{background:repeating-linear-gradient(135deg,#f3eefc 0 5px,#ddd0f6 5px 10px);color:#3b2a66}
 .blk.mine.cli{border:2.5px solid var(--c-mine)}
@@ -319,7 +317,6 @@ th{font-size:12px;color:var(--ink2);background:var(--raise);font-weight:600}
 .wk-fold > summary .tog{margin-left:auto;color:var(--ink2)}
 .wk-fold .card.in-fold{border:0;box-shadow:none;margin:0;padding-top:0}
 @media (max-width:600px){
-  :root{--ink3:#6b7182}
   html{scroll-padding-top:64px;scroll-padding-bottom:90px}
   body{font-size:16px}
   .muted{font-size:14.5px} .note{font-size:13.5px}
@@ -812,7 +809,7 @@ const PLAN_EV = [
   ["2027-03-02","2027-03-06","promo","전단지 학교별 홍보","3월 초 전단지 학교별 홍보","학교별로 나눠 전단지 홍보를 진행합니다."],
 ];
 const PLAN_HOLI = {"2026-12-25":"성탄절","2027-01-01":"신정","2027-02-06":"설 연휴","2027-02-07":"설날","2027-02-08":"설 연휴","2027-02-09":"대체공휴일","2027-03-01":"삼일절"};
-const PLAN_TYPES = {sem:["설명회","#a1700f","#fdf1d8"], ex3:["중3 기말","#0f766e","#dcf3ef"], exh:["고등 기말","#2f62c4","#e2ebfa"], vac:["방학","#3f7d2e","#e5f2df"], open:["개강","#1a2747","#e3e7f2"], key:["학원 일정","#5a6278","#eeede8"], plan:["기획 기간","#6d4bc4","#efe9fb"], promo:["홍보","#b4361f","#fbe7e2"]};
+const PLAN_TYPES = {sem:["설명회","#8a5f0c","#fdf1d8"], ex3:["중3 기말","#0f766e","#dcf3ef"], exh:["고등 기말","#2f62c4","#e2ebfa"], vac:["방학","#3a7329","#e5f2df"], open:["개강","#1a2747","#e3e7f2"], key:["학원 일정","#5a6278","#eeede8"], plan:["기획 기간","#6d4bc4","#efe9fb"], promo:["홍보","#b4361f","#fbe7e2"]};
 const PLAN_MONTHS = [[2026,11],[2026,12],[2027,1],[2027,2],[2027,3]];
 function evDays(e){
   if (e[7]) return e[7];
