@@ -9,6 +9,12 @@ const B27_LABEL = Object.fromEntries(B27_GRADES);
 const B27_FIRM = ["open","changed","fixed","plan","keep","handoff","apply"];
 const B27_STATE = {확정:"확정", 작성중:"작성 중", 가안:"학원 가안", 불확실:"개강 불확실", 조사중:"학생 조사 중", 협의:"변경 협의", 미응답:"미응답"};
 const B27_OUT = ["불확실","조사중","협의","미응답"];   // 강의실 계산에서 빼는 상태
+/* 과목 색 — 원장 12/6 「우리 시스템 배색」: SYSTEM 시간표 카드와 같은 값(daol105misa_system tokens.SUBJECT —
+   수학 info · 영어 success · 국어 warning · 과학 purple). bg 칸 바탕 · k 과목 · 시간 글자(바탕 위 4.5:1 이상) · c 테두리 · 견본 */
+const B27_SUBJ = {국어:{bg:"#F3EADF", k:"#8A5A0B", c:"#B07A2E"}, 영어:{bg:"#E3F0E7", k:"#276749", c:"#3E7C63"},
+  수학:{bg:"#E7EDF7", k:"#2C4A78", c:"#3A5A8C"}, 과학:{bg:"#EFE6F7", k:"#5B3B8C", c:"#7C5BB8"}};
+const B27_SUBJ_NONE = {bg:"#F1F3F5", k:"#565D66", c:"#98A0AA"};
+const b27Subj = s => B27_SUBJ[s] || B27_SUBJ_NONE;
 
 /* 선생님 응답 → 반 단위 목록 */
 function b27Entries(recs){
@@ -78,7 +84,7 @@ function b27WeekHTML(blocks, opts){
       const st = Math.max(b.start, START), en = Math.min(b.end, END), top = (st - START) * PX, hh = Math.max((en - st) * PX, 30);
       const L = b.lane / b.cols * 100, W = 100 / b.cols;
       const who = opts.byTeacher ? b.grades.map(g => B27_LABEL[g] || g).join("·") : (b.teacher === "학원 가안" ? "학원 가안" : b.teacher + " T");
-      html += `<div class="b27-blk st-${b.state}${b.clinic ? " clinic" : ""}" style="top:${top}px;height:${hh}px;left:calc(${L}% + 2px);width:calc(${W}% - 4px);--bg:${SUBJ_COLOR[b.subject] || "#e5e7eb"}" title="${esc(b.name + " · " + fmtHM(b.start) + "~" + fmtHM(b.end) + " · " + B27_STATE[b.state])}">`
+      html += `<div class="b27-blk st-${b.state}${b.clinic ? " clinic" : ""}" style="top:${top}px;height:${hh}px;left:calc(${L}% + 2px);width:calc(${W}% - 4px);--bg:${b27Subj(b.subject).bg};--k:${b27Subj(b.subject).k};--c:${b27Subj(b.subject).c}" title="${esc(b.name + " · " + fmtHM(b.start) + "~" + fmtHM(b.end) + " · " + B27_STATE[b.state])}">`
         + `<div class="b27-who">${esc(who)}</div><div class="b27-nm">${esc(b.subject)}${b.clinic ? " <span class='b27-tag'>클리닉</span>" : ""}</div>`
         + `<div class="b27-tm">${fmtHM(b.start)}~${fmtHM(b.end)}</div><div class="b27-st">${B27_STATE[b.state]}${b.handoff ? " · 수능영어반 이관" : ""}</div></div>`;
     });
@@ -91,6 +97,8 @@ const b27Blocks = ents => ents.flatMap(e => e.sessions.map(s => ({day: s.day, st
 async function boardView(key){
   app.classList.add("wide");
   const EMBED = qs.get("embed") === "1";
+  // 요일별·강의실은 rooms.js 공용 그리기(SUBJ_COLOR)를 쓴다 — 이 페이지에서만 SYSTEM 과목 바탕색으로(admin.html 강의실 화면은 그대로)
+  Object.keys(B27_SUBJ).forEach(k => { SUBJ_COLOR[k] = B27_SUBJ[k].bg; });
   if (!document.getElementById("b27css")){ const st = document.createElement("style"); st.id = "b27css"; st.textContent = DAOL_ROOM_GRID_CSS + B27_CSS; document.head.append(st); }
   let recs = [], err = "", mode = "grade", sel = {grade: "중1", teacher: "", day: "월"}, last = "";
   async function load(){
@@ -114,7 +122,7 @@ async function boardView(key){
     const modes = chips([["grade","학년·학교별"],["teacher","강사별"],["room","요일별·강의실"]], mode, v => { mode = v; render(); });
     const legend = h("div",{class:"b27-legend",html:
       `<span class="b27-lg st-확정">확정 (제출·학원 확정)</span><span class="b27-lg st-작성중">작성 중</span><span class="b27-lg st-가안">학원 가안</span><span class="b27-lg st-미응답">불확실·미응답 (강의실 계산 제외)</span><span class="b27-lg clinic">클리닉</span>` +
-      Object.entries({국어:1,영어:1,수학:1,과학:1}).map(([s]) => `<span class="b27-sw" style="background:${SUBJ_COLOR[s]}"></span>${s}`).join(" ")});
+      Object.entries({국어:1,영어:1,수학:1,과학:1}).map(([s]) => `<span class="b27-sw" style="background:${b27Subj(s).bg};border:1px solid ${b27Subj(s).c}"></span>${s}`).join(" ")});
     const body = h("section",{class:"card b27-body"});
     if (mode === "grade"){
       const list = B27_GRADES.map(([k, label]) => [k, label, ents.filter(e => e.grades.includes(k) && e.sessions.length).length]);
@@ -164,44 +172,56 @@ const B27_CSS = `
 .b27-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
 .b27-head h1{margin:2px 0 4px;font-size:26px}
 .b27-kpi{display:flex;gap:8px;flex-wrap:wrap}
-.b27-k{display:flex;flex-direction:column;align-items:center;min-width:76px;padding:8px 10px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);font-size:12.5px;color:var(--ink2)}
+.b27-k{display:flex;flex-direction:column;align-items:center;min-width:76px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--ink2)}
 .b27-k b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
 .b27-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
-.b27-chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:40px}
+.b27-chip{border:1px solid transparent;background:var(--line2);color:#4A5468;border-radius:10px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:40px}
 .b27-chip.on{background:var(--navy);color:var(--on-navy);border-color:var(--navy)}
 .b27-legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2);margin:0 0 12px}
-.b27-lg{display:inline-block;padding:3px 8px;border-radius:6px;background:#eef2f7;border:2px solid #64748b}
+.b27-lg{display:inline-block;padding:3px 8px;border-radius:6px;background:#F1F3F5;border:2px solid #565D66}
 .b27-sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-left:6px}
-.b27-week{display:grid;grid-template-columns:52px repeat(7,minmax(96px,1fr));min-width:780px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden}
-.b27-wh{font-weight:800;text-align:center;padding:8px 0;background:#fff7ed;border-bottom:2px solid #374151;font-size:14px}
-.b27-wh.sat{color:#2563eb}.b27-wh.sun{color:#dc2626}
-.b27-tc,.b27-col{position:relative;border-left:1px solid #eef0f3}
-.b27-t{position:absolute;right:6px;font-size:11px;color:#5a6278;transform:translateY(-6px)}
-.b27-line{position:absolute;left:0;right:0;border-top:1px solid #eef0f3}
-.b27-blk{position:absolute;border-radius:8px;padding:4px 6px;font-size:11px;line-height:1.25;overflow:hidden;background:var(--bg);color:#1f2937;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.b27-week{display:grid;grid-template-columns:52px repeat(7,minmax(96px,1fr));min-width:780px;background:#fff;border:1px solid #E1E5E9;border-radius:10px;overflow:hidden}
+.b27-wh{font-weight:800;text-align:center;padding:8px 0;background:#FAFBFC;border-bottom:1px solid #E1E5E9;font-size:14px}
+.b27-wh.sat{color:#2C4A78}.b27-wh.sun{color:#9B2C2C}
+.b27-tc,.b27-col{position:relative;border-left:1px solid #F1F3F5}
+.b27-t{position:absolute;right:6px;font-size:11px;color:#565D66;transform:translateY(-6px)}
+.b27-line{position:absolute;left:0;right:0;border-top:1px solid #F1F3F5}
+.b27-blk{position:absolute;border-radius:8px;padding:4px 6px;font-size:11px;line-height:1.25;overflow:hidden;background:var(--bg);color:#1A1D21;box-shadow:none}
+.b27-blk .b27-nm,.b27-blk .b27-tm{color:var(--k,#1A1D21)}
+.b27-blk.clinic .b27-nm,.b27-blk.clinic .b27-tm{color:color-mix(in srgb,var(--k,#1A1D21) 60%,#000)}   /* 보라 빗금 위 — SYSTEM 진한 카드 글자와 같은 섞기, 4.5:1 */
 .b27-blk .b27-who{font-weight:800;font-size:11px}
 .b27-blk .b27-nm{font-weight:800;font-size:12px}
 .b27-blk .b27-tm{font-size:10.5px}
 .b27-blk .b27-st{font-size:10px;font-weight:700}
 .b27-tag{font-size:9.5px;background:rgba(255,255,255,.7);border-radius:3px;padding:0 3px}
-.st-확정{border:2px solid #1f2937}
-.st-작성중{border:2px dashed #1f2937}
-.b27-blk.st-가안{border:2px dashed #94a3b8;background:repeating-linear-gradient(135deg,var(--bg) 0 7px,#fff 7px 12px)}
-.b27-blk.st-불확실,.b27-blk.st-조사중,.b27-blk.st-협의,.b27-blk.st-미응답{border:2px dotted #9ca3af;background:repeating-linear-gradient(135deg,#f3f4f6 0 7px,#fff 7px 12px);color:#5a6278}
-.b27-blk.clinic{background-image:repeating-linear-gradient(45deg,rgba(109,75,196,.18) 0 4px,transparent 4px 9px)}
-.b27-lg.st-가안{border:2px dashed #94a3b8;background:repeating-linear-gradient(135deg,#fde7d0 0 6px,#fff 6px 10px)}
-.b27-lg.st-미응답{border:2px dotted #9ca3af;background:repeating-linear-gradient(135deg,#f3f4f6 0 6px,#fff 6px 10px);color:#5a6278}
-.b27-lg.clinic{border:1px solid #c4b5fd;background:repeating-linear-gradient(45deg,rgba(109,75,196,.2) 0 4px,#fff 4px 9px)}
+.st-확정{border:2px solid var(--c,#1A1D21)}   /* 칸 테두리 = SYSTEM 과목 진한 색(tokens.SUBJECT base) · 범례 · 숫자 칸은 진한 글자색 */
+.st-작성중{border:2px dashed var(--c,#1A1D21)}
+.b27-blk.st-가안{border:2px dashed #98A0AA;background:repeating-linear-gradient(135deg,var(--bg) 0 7px,#fff 7px 12px)}
+.b27-blk.st-불확실,.b27-blk.st-조사중,.b27-blk.st-협의,.b27-blk.st-미응답{border:2px dotted #98A0AA;background:repeating-linear-gradient(135deg,#F1F3F5 0 7px,#fff 7px 12px);color:#565D66}
+.b27-blk.clinic{background-image:repeating-linear-gradient(45deg,rgba(124,91,184,.18) 0 4px,transparent 4px 9px)}
+.b27-lg.st-가안{border:2px dashed #98A0AA;background:repeating-linear-gradient(135deg,#F3EADF 0 6px,#fff 6px 10px)}
+.b27-lg.st-미응답{border:2px dotted #98A0AA;background:repeating-linear-gradient(135deg,#F1F3F5 0 6px,#fff 6px 10px);color:#565D66}
+.b27-lg.clinic{border:1px solid #DFD0EE;background:repeating-linear-gradient(45deg,rgba(124,91,184,.2) 0 4px,#fff 4px 9px)}
 .b27-k.st-확정,.b27-k.st-작성중{border-width:2px}
 .b27-alert{padding:10px 14px;border-radius:10px;font-weight:700;margin-bottom:10px}
-.b27-alert.ok{background:#e6f4ea;color:#1e6b34}
-.b27-alert.bad{background:#fde8e6;color:#9b2c1d}
+.b27-alert.ok{background:#E3F0E7;color:#276749}
+.b27-alert.bad{background:#FBE7E7;color:#9B2C2C}
 .b27-rows{display:flex;flex-direction:column}
 .b27-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 0;border-top:1px solid var(--line2);font-size:14px}
-.b27-pill{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:#eef2f7}
-.b27-pill.st-확정{background:#1f2937;color:#fff;border:0}
-.b27-pill.st-작성중{background:#fff;border:1px dashed #1f2937}
-.b27-pill.st-가안{background:#fde7d0;border:0}
-.b27-pill.st-불확실,.b27-pill.st-조사중,.b27-pill.st-협의,.b27-pill.st-미응답{background:#f3f4f6;color:#5a6278;border:0}
+.b27-pill{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:#F1F3F5}
+.b27-pill.st-확정{background:#1A1D21;color:#fff;border:0}
+.b27-pill.st-작성중{background:#fff;border:1px dashed #1A1D21}
+.b27-pill.st-가안{background:#F3EADF;border:0}
+.b27-pill.st-불확실,.b27-pill.st-조사중,.b27-pill.st-협의,.b27-pill.st-미응답{background:#F1F3F5;color:#565D66;border:0}
 .b27-body h2{margin:6px 0 10px}
+/* 요일별·강의실(rooms.js 공용 CSS)을 이 화면에서만 SYSTEM 색으로 — 머리 #FAFBFC · 선 #E1E5E9 · 경고 띠 #FFF8EC/#E3C98A/#7A5300 */
+.b27-body .day-title{background:#FAFBFC;border-bottom:1px solid #E1E5E9}
+.b27-body .day-note{color:#7A5300;background:#FFF8EC;border-bottom-color:#E3C98A}
+.b27-body .rg-head{border-left-color:#E1E5E9;border-bottom:1px solid #E1E5E9;background:#FAFBFC}
+.b27-body .rg-head.b대치{background:#F1F3F5}
+.b27-body .rg-body{border-left-color:#E1E5E9}
+.b27-body .rg-time{color:#565D66}
+.b27-body .rg-line{border-top-color:#F1F3F5}
+.b27-body .rblk{box-shadow:none;color:#1A1D21}
+.b27-body .rblk.conflict{outline-color:#9B2C2C}
 `;
