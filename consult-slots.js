@@ -22,8 +22,8 @@
  *
  * ── 도착 시각 ──────────────────────────────────────────────
  *   상담 시작 시각은 위 표대로 고정이고, 아이는 레벨테스트 때문에 먼저 온다.
- *   국어·영어·수학은 과목당 30분. 2과목이면 상담 1시간 전 도착.
- *   과학·컨설팅·관리형독서실은 테스트가 없어 상담 시각에 맞춰 오면 된다.
+ *   국어·영어·수학은 과목당 30분, 과학은 1시간(2026-12-08 원장 지시). 국어+과학이면 상담 1시간 30분 전 도착.
+ *   컨설팅·관리형독서실은 테스트가 없어 상담 시각에 맞춰 오면 된다(예약 페이지에서는 12/8부터 이 셋을 받지 않는다).
  */
 (function () {
   "use strict";
@@ -49,13 +49,18 @@
   var BLOCKING_TYPES = ["직보", "행사"];
 
   /* 레벨테스트가 있는 과목과 소요 시간(분) */
-  var TEST_SUBJECTS = ["국어", "영어", "수학"];
-  var TEST_MIN = 30;
+  var TEST_SUBJECTS = ["국어", "영어", "수학", "과학"];
+  var TEST_MIN = 30;                     /* 기본(국어 · 영어 · 수학) */
+  var TEST_MIN_BY = { "과학": 60 };      /* 과목마다 다르면 여기에 — 과학 1시간(2026-12-08 원장 지시) */
+  function testMinFor(s) {
+    s = String(s || "").trim();
+    return TEST_SUBJECTS.indexOf(s) >= 0 ? (TEST_MIN_BY[s] || TEST_MIN) : 0;
+  }
 
-  /* 상담 과목·분야 — booking.html 의 선택지와 같은 목록을 쓴다 */
+  /* 상담 과목·분야 — 대시보드(ops-cal.js) 예약 칸 선택지. 학부모 예약 페이지(booking.html)는 2026-12-08부터 앞의 넷(국 · 영 · 수 · 과)만 받는다 */
   var SUBJECTS = [
     { s: "국어", test: true }, { s: "영어", test: true }, { s: "수학", test: true },
-    { s: "과학", test: false }, { s: "관리형독서실", test: false },
+    { s: "과학", test: true, min: 60 }, { s: "관리형독서실", test: false },
     { s: "수시컨설팅", test: false }, { s: "정시컨설팅", test: false }
   ];
 
@@ -198,8 +203,8 @@
             : (subjects instanceof Set) ? Array.from(subjects)
             : String(subjects || "").split(",");
     var n = 0;
-    arr.forEach(function (s) { if (TEST_SUBJECTS.indexOf(String(s).trim()) >= 0) n++; });
-    return n * TEST_MIN;
+    arr.forEach(function (s) { n += testMinFor(s); });
+    return n;
   }
 
   /* 아이가 와야 하는 시각 */
@@ -220,7 +225,7 @@
 
   window.DaolConsultSlots = {
     RULE: RULE, TERM_ONLY: TERM_ONLY, RULE_TEXT: RULE_TEXT,
-    SUBJECTS: SUBJECTS, TEST_SUBJECTS: TEST_SUBJECTS, TEST_MIN: TEST_MIN,
+    SUBJECTS: SUBJECTS, TEST_SUBJECTS: TEST_SUBJECTS, TEST_MIN: TEST_MIN, TEST_MIN_BY: TEST_MIN_BY, testMinFor: testMinFor,
     CONSULT_MIN: CONSULT_MIN, DIRECTOR: DIRECTOR, BLOCKING_TYPES: BLOCKING_TYPES,
     forDate: forDate, detailFor: detailFor, baseFor: baseFor,
     directorBusy: directorBusy, normBusy: normBusy, conflictsAt: conflictsAt, parseSpan: parseSpan,

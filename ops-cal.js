@@ -684,7 +684,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
             '</select></div>' +
           '<div class="oc-chips">' + subs.map(x =>
             '<button type="button" class="oc-ch' + (form.subs.indexOf(x.s) >= 0 ? " on" : "") + '" data-sub="' + esc(x.s) + '">' +
-            esc(x.s) + '<small>' + (x.test ? "30분" : "테스트 없음") + '</small></button>').join("") + '</div>' +
+            esc(x.s) + '<small>' + (x.test ? (x.min || 30) + "분" : "테스트 없음") + '</small></button>').join("") + '</div>' +
           '<div class="oc-note" style="margin-top:0">' +
             (form.time
               ? '<b>' + esc(form.time) + ' 상담</b> · ' + (tmin ? '<b>' + esc(arr) + ' 도착</b> (레벨테스트 ' + tmin + '분)'

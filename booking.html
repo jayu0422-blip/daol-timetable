@@ -4,82 +4,277 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>다올105 상담 예약</title>
+<!-- daol105-ui-kit -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css"/>
 <style>
-  :root{
-    --font:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
-    --ink:#161b26;--sub:#4f5967;--faint:#8b95a4;--line:#e4e8ef;--bg:#f5f7fa;--card:#fff;
-    --brand:#2f6df0;--brand-ink:#1c46b8;--brand-soft:#e8f0fe;--ok:#0e9f6e;--shadow:0 1px 3px rgba(20,26,44,.07);
-  }
-  *{box-sizing:border-box}
-  body{margin:0;font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
-  .wrap{max-width:600px;margin:0 auto;padding:18px 15px 60px}
-  .hero{background:linear-gradient(135deg,#12235e,#2f6df0);color:#fff;border-radius:18px;padding:20px 22px;box-shadow:0 10px 28px rgba(18,35,94,.25)}
-  .hero .k{font-size:12px;font-weight:700;letter-spacing:.08em;opacity:.85}
-  .hero h1{font-size:22px;font-weight:800;margin:6px 0 3px}
-  .hero p{font-size:13px;margin:0;opacity:.92}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);padding:16px 17px;margin-top:14px}
-  .lab{font-size:12.5px;font-weight:800;color:var(--sub);margin:0 0 8px;display:flex;align-items:center;gap:7px}
-  .lab .n{width:20px;height:20px;border-radius:6px;background:var(--brand);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
-  .f{display:flex;flex-direction:column;gap:8px}
-  .fl{font-size:12px;font-weight:700;color:var(--sub);margin:6px 0 -3px}
-  .fl .req{color:#e0484d}
-  .hint{font-size:11.5px;color:var(--faint);margin-top:-4px}
-  input,select,textarea{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);width:100%}
-  textarea{min-height:76px;resize:vertical;line-height:1.5}
-  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(47,109,240,.14)}
-  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .subs{display:flex;gap:8px;flex-wrap:wrap}
-  .sub{border:1.5px solid var(--line);border-radius:10px;padding:9px 15px;font-weight:700;font-size:14px;cursor:pointer;user-select:none;background:#fff}
-  .sub.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-ink)}
-  .sub .t{font-size:10.5px;font-weight:600;color:var(--faint);display:block;margin-top:1px}
-  .sub.on .t{color:var(--brand-ink)}
-  .info{background:var(--brand-soft);color:var(--brand-ink);border-radius:11px;padding:11px 14px;font-size:13px;margin-top:10px;display:none}
-  .info.show{display:block}
-  .days{display:flex;flex-direction:column;gap:9px}
-  .day{border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:#fff}
-  .day .dh{font-weight:800;font-size:13.5px;margin-bottom:8px;display:flex;align-items:center;gap:7px}
-  .day .dh .sat{font-size:11px;color:#e08307;font-weight:800}
-  .slots{display:flex;gap:7px;flex-wrap:wrap}
-  .slot{border:1.5px solid var(--line);border-radius:9px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;background:#fff;font-variant-numeric:tabular-nums}
-  .slot.on{background:var(--brand);border-color:var(--brand);color:#fff}
-  .slot.taken{background:#f1f3f6;color:#c2c8d2;cursor:not-allowed;text-decoration:line-through}
-  .confirm{background:#f0fdf7;border:1px solid #bbf0d6;border-radius:12px;padding:13px 15px;margin-top:12px;font-size:14px;display:none}
-  .confirm.show{display:block}
-  .confirm b{color:var(--ok)}
-  .arrive{font-size:16px;font-weight:800;color:var(--ink);margin-top:4px}
-  /* 개인정보·서명 */
-  details.priv{border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:12.5px;color:var(--sub);background:#fafbfd}
-  details.priv summary{cursor:pointer;font-weight:700;color:var(--ink);font-size:13px}
-  details.priv ul{margin:8px 0 2px;padding-left:18px;line-height:1.7}
-  .agree{display:flex;gap:9px;align-items:flex-start;margin-top:11px;font-size:13.5px;cursor:pointer}
-  .agree input{width:18px;height:18px;margin-top:2px;flex:none}
-  .sigbox{margin-top:11px}
-  canvas.sig{width:100%;height:140px;border:1.5px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;display:block}
-  .sigrow{display:flex;align-items:center;gap:8px;margin-top:6px}
-  .sigrow .st{font-size:12px;color:var(--faint);flex:1}
-  .sigrow button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-  .btn{width:100%;border:none;background:var(--brand);color:#fff;font:inherit;font-weight:800;font-size:16px;padding:15px;border-radius:13px;cursor:pointer;margin-top:16px}
-  .btn:disabled{background:#c2c8d2;cursor:not-allowed}
-  .miss{font-size:12px;color:#e0484d;text-align:center;margin-top:7px;min-height:15px}
-  .foot{text-align:center;font-size:11.5px;color:var(--faint);margin-top:20px}
-  .center{max-width:460px;margin:70px auto;text-align:center;padding:0 20px}
-  .center .ic{font-size:44px}
-.dh .dm{margin-left:8px;font-size:11.5px;font-weight:500;color:#9aa1ad;letter-spacing:-.2px}
-  /* 설명회 영상 — 썸네일만 먼저, 누르면 그때 플레이어를 불러온다(페이지 속도 유지) */
-  .vid .vt{font-size:15px;font-weight:800;margin:0 0 2px}
-  .vid .vs{font-size:12.5px;color:var(--sub);margin:0 0 10px}
-  .vbox{position:relative;display:block;width:100%;aspect-ratio:16/9;border:0;padding:0;border-radius:12px;overflow:hidden;background:#0b1020;cursor:pointer}
-  .vbox img{width:100%;height:100%;object-fit:cover;display:block}
-  .vbox .play{position:absolute;left:50%;top:50%;width:64px;height:46px;margin:-23px 0 0 -32px;border-radius:13px;background:rgba(220,30,30,.92);box-shadow:0 4px 14px rgba(0,0,0,.35)}
-  .vbox .play::after{content:"";position:absolute;left:26px;top:13px;border-style:solid;border-width:10px 0 10px 17px;border-color:transparent transparent transparent #fff}
-  .vbox .len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);color:#fff;font-size:11.5px;font-weight:700;padding:2px 6px;border-radius:5px}
-  .vbox iframe{width:100%;height:100%;border:0;display:block}
-  .vgo{display:block;text-align:center;margin-top:10px;padding:11px;border-radius:11px;background:var(--brand-soft);color:var(--brand-ink);font-weight:800;font-size:14.5px;text-decoration:none}
-#birth.bad{border-color:#d33;background:#fff5f5}
+/* 다올105 UI 키트 — build_kit.py 가 만든 파일. 직접 고치지 말 것.
+ * 원본: SYSTEM origin/main:src/app/_ui/tokens.ts · 홈페이지 index.html :root */
+:root{
+  --d-navy-50:#F4F7FA; --d-navy-100:#E3EAF0; --d-navy-200:#C0CEDB; --d-navy-300:#94A7BA; --d-navy-400:#6B8298; --d-navy-500:#4A6076; --d-navy-600:#35495F; --d-navy-700:#26374A; --d-navy-800:#1B2A3A; --d-navy-900:#101A24;
+  --d-gray-0:#FFFFFF; --d-gray-50:#F8F9FA; --d-gray-100:#F1F3F5; --d-gray-200:#E1E5E9; --d-gray-300:#C2C8CF; --d-gray-400:#98A0AA; --d-gray-500:#727A85; --d-gray-600:#565D66; --d-gray-700:#3E444C; --d-gray-800:#2B2F35; --d-gray-900:#1A1D21;
+  --d-blue-50:#EFF3FA; --d-blue-100:#DCE6F3; --d-blue-300:#9DB4D6; --d-blue-500:#4D74B5; --d-blue-600:#34578F; --d-blue-700:#274670;
+  --d-line:#E1E5E9; --d-fill:#F1F3F5; --d-fill-soft:#F8F9FA;
+  --d-ink:#1A1D21; --d-body:#3E444C; --d-muted:#727A85; --d-dim:#98A0AA;
+  --d-success-text:#276749; --d-success-bg:#E3F0E7; --d-success-base:#3E7C63; --d-success-border:#DDEAE2;
+  --d-warning-text:#8A5A0B; --d-warning-bg:#F3EADF; --d-warning-base:#B07A2E; --d-warning-border:#EADFCB;
+  --d-error-text:#9B2C2C; --d-error-bg:#FBE7E7; --d-error-base:#B4544B; --d-error-border:#F0D6D6;
+  --d-info-text:#2C4A78; --d-info-bg:#E7EDF7; --d-info-base:#3A5A8C; --d-info-border:#CBD9EC;
+  --d-purple-text:#5B3B8C; --d-purple-bg:#EFE6F7; --d-purple-base:#7C5BB8; --d-purple-border:#DFD0EE;
+  --d-rose-text:#8C3B54; --d-rose-bg:#F7E7EC; --d-rose-base:#B4677F; --d-rose-border:#EED3DC;
+  --d-desk-sidebar:#0B1A13; --d-desk-sidebar-ink:#E3EDE7; --d-desk-accent:#1F4A36; --d-desk-accent-soft:#E7F0EA; --d-desk-accent-ink:#FFFFFF; --d-desk-accent-border:#B9D3C4;
+  --d-teacher-sidebar:#1B2A3A; --d-teacher-sidebar-ink:#E3EAF0; --d-teacher-accent:#274670; --d-teacher-accent-soft:#DCE6F3; --d-teacher-accent-ink:#FFFFFF; --d-teacher-accent-border:#9DB4D6;
+  --d-director-sidebar:#101214; --d-director-sidebar-ink:#E6E8EA; --d-director-accent:#2B2F35; --d-director-accent-soft:#EDEEF0; --d-director-accent-ink:#FFFFFF; --d-director-accent-border:#C2C8CF;
+  --d-study-sidebar:#150D07; --d-study-sidebar-ink:#FFFFFF; --d-study-accent:#63401C; --d-study-accent-soft:#EFE3D4; --d-study-accent-ink:#FFFFFF; --d-study-accent-border:#DCC3A4;
+  --d-portal-sidebar:#1B2A3A; --d-portal-sidebar-ink:#E3EAF0; --d-portal-accent:#1B2A3A; --d-portal-accent-soft:#F4F7FA; --d-portal-accent-ink:#FFFFFF; --d-portal-accent-border:#C0CEDB;
+  --site-ink:#191919; --site-sub:#666666; --site-navy:#1b2545; --site-gold:#a9792b; --site-gold-l:#d4b483; --site-mute:#5f5f5f; --site-card:#f4f4f4; --site-line:#ececec; --site-w:#fff;
+  --d-font-app:"Pretendard Variable",Pretendard,-apple-system,system-ui,"Malgun Gothic",sans-serif;
+  --d-font-site:"Wanted Sans Variable","Wanted Sans",-apple-system,system-ui,"Malgun Gothic",sans-serif;
+}
+
+/* ───────── 공통 바탕 ───────── */
+*,*::before,*::after{box-sizing:border-box}
+.d-app,.d-site{margin:0;word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased;line-height:1.6}
+.d-wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+
+/* ───────── 안쪽 화면(인포 · 강사 · 원장 · 매뉴얼 · 컨펌판 · 보고판) = 학원 SYSTEM 모양 ───────── */
+.d-app{font-family:var(--d-font-app);background:var(--d-gray-50);color:var(--d-body);font-size:15px}
+.d-app h1,.d-app h2,.d-app h3{color:var(--d-ink);letter-spacing:-.02em;line-height:1.35;margin:0 0 .5em}
+.d-app h1{font-size:24px;font-weight:800}
+.d-app h2{font-size:19px;font-weight:700}
+.d-app h3{font-size:16px;font-weight:700}
+.d-top{display:flex;align-items:center;gap:12px;height:56px;padding:0 20px;background:var(--d-navy-800);color:#fff}
+.d-top b{font-weight:800;letter-spacing:-.02em}
+.d-top .d-x{opacity:.55;margin:0 2px}
+.d-top .d-role{margin-left:auto;font-size:13px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.14)}
+.d-card{background:#fff;border:1px solid var(--d-line);border-radius:12px;padding:20px;margin:0 0 16px}
+.d-muted{color:var(--d-muted);font-size:13px}
+.d-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 18px;border-radius:10px;border:1px solid transparent;background:var(--d-navy-800);color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.d-btn--sub{background:#fff;color:var(--d-ink);border-color:var(--d-line)}
+.d-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid var(--d-line);background:var(--d-fill);color:var(--d-gray-600)}
+.d-badge.ok{background:var(--d-success-bg);color:var(--d-success-text);border-color:var(--d-success-border)}
+.d-badge.warn{background:var(--d-warning-bg);color:var(--d-warning-text);border-color:var(--d-warning-border)}
+.d-badge.err{background:var(--d-error-bg);color:var(--d-error-text);border-color:var(--d-error-border)}
+.d-badge.info{background:var(--d-info-bg);color:var(--d-info-text);border-color:var(--d-info-border)}
+.d-badge.purple{background:var(--d-purple-bg);color:var(--d-purple-text);border-color:var(--d-purple-border)}
+.d-badge.rose{background:var(--d-rose-bg);color:var(--d-rose-text);border-color:var(--d-rose-border)}
+.d-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--d-line);border-radius:12px;overflow:hidden;font-size:14px}
+.d-table th{background:var(--d-fill);color:var(--d-gray-600);font-weight:700;text-align:left}
+.d-table th,.d-table td{padding:10px 12px;border-bottom:1px solid var(--d-line)}
+.d-table tr:last-child td{border-bottom:0}
+.d-note{border-left:4px solid var(--d-navy-800);background:var(--d-navy-50);padding:12px 14px;border-radius:8px;color:var(--d-ink)}
+.d-note.warn{border-color:var(--d-warning-base);background:var(--d-warning-bg)}
+.d-note.err{border-color:var(--d-error-base);background:var(--d-error-bg)}
+/* 뷰 색: <body class="d-app d-view-desk"> 처럼 쓰면 상단 띠 · 기본 단추가 그 화면 색이 된다 */
+.d-view-desk{--d-v-bar:var(--d-desk-sidebar);--d-v-acc:var(--d-desk-accent)}
+.d-view-teacher{--d-v-bar:var(--d-teacher-sidebar);--d-v-acc:var(--d-teacher-accent)}
+.d-view-director{--d-v-bar:var(--d-director-sidebar);--d-v-acc:var(--d-director-accent)}
+.d-view-study{--d-v-bar:var(--d-study-sidebar);--d-v-acc:var(--d-study-accent)}
+.d-view-portal{--d-v-bar:var(--d-portal-sidebar);--d-v-acc:var(--d-portal-accent)}
+[class*="d-view-"] .d-top{background:var(--d-v-bar)}
+[class*="d-view-"] .d-btn:not(.d-btn--sub){background:var(--d-v-acc)}
+
+/* ───────── 바깥 화면(학부모 · 홍보 · 랜딩 · 선생님 페이지) = 실제 홈페이지 모양 ───────── */
+.d-site{font-family:var(--d-font-site);background:var(--site-w);color:var(--site-ink);font-size:16px}
+.d-site h1{font-size:clamp(28px,4.4vw,52px);font-weight:700;letter-spacing:-.035em;line-height:1.3;margin:0 0 24px}
+.d-site h1 span{color:var(--site-navy)}
+.d-site h2{font-size:clamp(22px,3vw,30px);font-weight:400;letter-spacing:-.03em;line-height:1.4;margin:0 0 16px}
+.d-site .d-eyebrow{font-size:14px;font-weight:700;color:var(--site-gold);letter-spacing:.02em;margin:0 0 10px}
+.d-site .d-sub{color:var(--site-sub)}
+.d-site .d-top{background:var(--site-w);color:var(--site-ink);border-bottom:1px solid var(--site-line)}
+.d-site .d-top .d-x{color:var(--site-gold);opacity:1}
+.d-site .d-card{background:var(--site-card);border:0;border-radius:0;padding:28px}
+.d-site .d-btn{height:52px;border-radius:0;background:var(--site-navy);color:#fff;padding:0 26px}
+.d-site .d-btn--sub{background:#fff;color:var(--site-navy);border:1px solid var(--site-navy)}
+.d-site .d-sec{padding:72px 0;border-top:1px solid var(--site-line)}
+.d-site .d-foot{background:var(--site-navy);color:#fff;padding:40px 0}
+@media (max-width:640px){.d-site .d-sec{padding:48px 0}.d-card{padding:16px}.d-site .d-btn{width:100%}}
+
 </style>
-  <link rel="stylesheet" href="mobile-fix.css?v=e768566c"/>
+<style>
+/* ═══ 상담 예약 화면 — 홈페이지(daol105-site) 모양으로 (2026-12-08 원장 지시 「우리 홈페이지 디자인 감도로」)
+   색 · 글꼴 · 단추 · 카드는 홈페이지 index.html 과 같은 값(키트 --site-* 토큰)만 쓴다.
+   남색 #1b2545 · 금색 #a9792b · 카드 #f4f4f4 · 반경 0 · 그림자 0 · Wanted Sans */
+:root{
+  --ink:var(--site-ink);--sub:var(--site-sub);--faint:var(--d-gray-500);--line:var(--site-line);
+  --navy:var(--site-navy);--gold:var(--site-gold);--gold-l:var(--site-gold-l);--card:var(--site-card);
+  --field:var(--d-gray-400);--err:var(--d-error-text);--ok:var(--d-success-text);
+  --ease:cubic-bezier(.4,0,.2,1);
+}
+html{-webkit-text-size-adjust:100%}
+body{overflow-x:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+
+/* 머리글 — 홈페이지와 같은 로고 · 남색 단추 */
+header.top{position:sticky;top:0;z-index:40;background:var(--site-w);border-bottom:1px solid var(--line)}
+header.top .hw{max-width:1280px;margin:0 auto;padding:0 80px;height:72px;display:flex;align-items:center;gap:24px}
+.logo{font-size:21px;font-weight:800;letter-spacing:-.04em;white-space:nowrap;color:var(--navy);text-decoration:none}
+.logo i{font-style:normal;color:var(--d-gray-300);margin:0 5px;font-weight:400}
+.logo b{font-weight:800;color:var(--gold)}
+.sp{flex:1}
+header .pick{height:40px;padding:0 18px;font-size:14px;font-weight:700;white-space:nowrap;text-decoration:none;
+  background:var(--navy);color:var(--site-w);display:inline-flex;align-items:center;transition:background-color .15s var(--ease)}
+header .pick:hover{background:var(--d-navy-900)}
+
+.wrap{max-width:760px;margin:0 auto;padding:0 20px 88px}
+
+/* 첫 머리 — 흰 바탕 · 금색 작은 제목 · 큰 남색 제목 */
+.hero{padding:56px 0 40px;border-bottom:1px solid var(--line)}
+.hero .k{font-size:14px;font-weight:700;color:var(--gold);letter-spacing:.02em;margin:0 0 12px}
+.hero h1{font-size:clamp(28px,4vw,40px);font-weight:700;letter-spacing:-.035em;line-height:1.3;margin:0 0 14px;color:var(--ink)}
+.hero p{font-size:16px;color:var(--sub);line-height:1.85;margin:0;letter-spacing:-.02em}
+.hero p b{color:var(--ink)}
+
+/* 카드 — 홈페이지 상담 칸(.cform)처럼 회색 바탕 · 반경 0 */
+.card{background:var(--card);padding:36px 40px;margin-top:20px;scroll-margin-top:88px}
+.lab{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:700;letter-spacing:-.03em;color:var(--ink);margin:0 0 22px;line-height:1.4}
+.lab .n{width:28px;height:28px;background:var(--navy);color:var(--site-w);font-size:13px;font-weight:700;display:grid;place-items:center;flex:none;letter-spacing:0}
+.f{display:flex;flex-direction:column;gap:8px}
+.fl{font-size:14px;color:var(--sub);margin:12px 0 0;letter-spacing:-.02em}
+.f > .fl:first-child,.row2 .fl{margin-top:0}
+.fl .req{color:var(--d-error-base);font-weight:700}
+.hint{font-size:13px;color:var(--faint);line-height:1.7;letter-spacing:-.02em}
+input,select,textarea{font-size:16px;height:52px;padding:0 16px;border:1px solid var(--field);border-radius:0;background:var(--site-w);color:var(--ink);width:100%;min-width:0}
+select{appearance:none;-webkit-appearance:none;padding-right:40px;cursor:pointer;
+  background:var(--site-w) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231b2545' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 16px center}
+textarea{height:auto;min-height:96px;padding:14px 16px;resize:vertical;line-height:1.7}
+input::placeholder,textarea::placeholder{color:var(--d-gray-400)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--navy);outline-offset:1px;border-color:var(--navy)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+.row2 > div{display:flex;flex-direction:column;gap:8px;min-width:0}
+#birth.bad{border-color:var(--d-error-base);background:var(--d-error-bg)}
+
+/* 과목 고르기 — 흰 칸, 고르면 남색 */
+.subs{display:flex;gap:8px;flex-wrap:wrap}
+.sub{border:1px solid var(--field);background:var(--site-w);padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer;user-select:none;
+  letter-spacing:-.02em;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.sub:hover{border-color:var(--navy)}
+.sub.on{background:var(--navy);border-color:var(--navy);color:var(--site-w)}
+.sub .t{font-size:12px;font-weight:400;color:var(--faint);display:block;margin-top:2px}
+.sub.on .t{color:var(--gold-l)}
+.info{background:var(--site-w);border-left:3px solid var(--gold);color:var(--ink);padding:14px 18px;font-size:14px;line-height:1.75;margin-top:16px;display:none}
+.info.show{display:block}
+.more{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--d-gray-200);font-size:14px;color:var(--sub);line-height:1.75;letter-spacing:-.02em}
+.more a{color:var(--navy);font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+
+/* 날짜 · 시간 고르기 — 달력 한 장 + 시간 단추 3칸 */
+.panel{background:var(--site-w);padding:24px 24px 22px}
+.panel + .panel{margin-top:12px}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px}
+.ph b{font-size:16px;font-weight:700;letter-spacing:-.02em}
+.badge{font-size:13px;font-weight:700;color:var(--navy);background:var(--d-navy-50);border:1px solid var(--d-navy-200);padding:4px 10px;white-space:nowrap}
+.badge:empty{display:none}
+.mnav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.mnav .mt{font-size:17px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mnav button{width:40px;height:40px;border:1px solid var(--line);background:var(--site-w);color:var(--navy);font-size:18px;cursor:pointer;display:grid;place-items:center;padding:0}
+.mnav button:hover:not(:disabled){border-color:var(--navy)}
+.mnav button:disabled{opacity:.3;cursor:default}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .wd{font-size:12.5px;text-align:center;color:var(--faint);padding:2px 0 6px}
+.cal .wd.su{color:var(--d-error-base)}
+.cal .wd.sa{color:var(--d-blue-500)}
+.dc{height:46px;border:0;background:transparent;font-size:15px;font-variant-numeric:tabular-nums;padding:0;position:relative;color:var(--d-gray-300);cursor:default}
+.dc.open{background:var(--d-navy-100);color:var(--navy);font-weight:800;cursor:pointer}
+.dc.open:hover{background:var(--d-navy-200)}
+.dc.closed{background:var(--d-gray-100);color:var(--d-gray-400)}
+.dc.sel{background:var(--navy);color:var(--site-w)}
+.dc.today::after{content:"";position:absolute;left:50%;bottom:5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:12.5px;color:var(--sub)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;display:inline-block}
+.legend .lo{background:var(--d-navy-100);border:1px solid var(--d-navy-200)}
+.legend .ls{background:var(--navy)}
+.legend .lc{background:var(--d-gray-100);border:1px solid var(--d-gray-200)}
+.legend .lp{background:var(--site-w);border:1px solid var(--d-gray-200)}
+.tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tb{height:66px;border:1px solid var(--field);background:var(--site-w);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:0 4px;font-variant-numeric:tabular-nums;transition:background-color .15s var(--ease)}
+.tb b{font-size:18px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+.tb small{font-size:12px;color:var(--faint)}
+.tb:hover:not(:disabled){border-color:var(--navy)}
+.tb.on{background:var(--navy);border-color:var(--navy)}
+.tb.on b{color:var(--site-w)}
+.tb.on small{color:var(--gold-l)}
+.tb.taken{background:var(--d-gray-100);border-color:var(--d-gray-200);cursor:not-allowed}
+.tb.taken b{color:var(--d-gray-400);text-decoration:line-through}
+.tempty{font-size:14px;color:var(--sub);padding:18px 4px;text-align:center;line-height:1.7}
+.tnote{font-size:12.5px;color:var(--faint);margin:12px 0 0}
+.confirm{background:var(--site-w);border-top:3px solid var(--navy);padding:16px 20px;margin-top:12px;font-size:15px;display:none}
+.confirm.show{display:block}
+.confirm b{color:var(--navy)}
+.arrive{font-size:18px;font-weight:700;color:var(--ink);margin-top:4px;letter-spacing:-.02em}
+
+/* 개인정보 · 서명 */
+details.priv{border:1px solid var(--line);background:var(--site-w);padding:14px 18px;font-size:13.5px;color:var(--sub);line-height:1.75}
+details.priv summary{cursor:pointer;font-weight:700;color:var(--ink);font-size:14px}
+details.priv ul{margin:10px 0 2px;padding-left:18px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:14.5px;line-height:1.7;cursor:pointer}
+.agree input{width:20px;height:20px;margin-top:3px;flex:none;accent-color:var(--navy);padding:0}
+.agree .req{color:var(--d-error-base)}
+.sigbox{margin-top:18px}
+.sigbox .fl{margin:0 0 8px}
+canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var(--site-w);touch-action:none;display:block}
+.sigrow{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sigrow .st{font-size:13px;color:var(--faint);flex:1}
+.sigrow button{border:1px solid var(--field);background:var(--site-w);height:38px;padding:0 16px;font-size:13px;font-weight:700;cursor:pointer}
+.btn{width:100%;height:60px;border:0;background:var(--navy);color:var(--site-w);font-size:17px;font-weight:700;cursor:pointer;margin-top:28px;
+  letter-spacing:-.02em;transition:background-color .15s var(--ease)}
+.btn:hover:not(:disabled){background:var(--d-navy-900)}
+.btn:disabled{background:var(--d-gray-300);cursor:not-allowed}
+.miss{font-size:13px;color:var(--err);text-align:center;margin-top:10px;min-height:18px}
+.foot{text-align:center;font-size:13px;color:var(--faint);margin-top:24px}
+
+/* 설명회 영상 — 썸네일만 먼저, 누르면 그때 플레이어를 불러온다(페이지 속도 유지) */
+.vid .vt{font-size:19px;font-weight:700;letter-spacing:-.03em;margin:0 0 4px;color:var(--ink)}
+.vid .vs{font-size:14px;color:var(--sub);margin:0 0 16px;letter-spacing:-.02em}
+.vbox{position:relative;display:block;width:100%;aspect-ratio:16/9;border:0;padding:0;overflow:hidden;background:var(--d-navy-900);cursor:pointer}
+.vbox img{width:100%;height:100%;object-fit:cover;display:block}
+.vbox .play{position:absolute;left:50%;top:50%;width:64px;height:46px;margin:-23px 0 0 -32px;border-radius:13px;background:rgba(220,30,30,.92);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.vbox .play::after{content:"";position:absolute;left:26px;top:13px;border-style:solid;border-width:10px 0 10px 17px;border-color:transparent transparent transparent var(--site-w)}
+.vbox .len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);color:var(--site-w);font-size:11.5px;font-weight:700;padding:2px 6px}
+.vbox iframe{width:100%;height:100%;border:0;display:block}
+.vgo{display:flex;align-items:center;justify-content:center;height:52px;margin-top:12px;border:1px solid var(--navy);background:var(--site-w);color:var(--navy);
+  font-weight:700;font-size:15px;text-decoration:none;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.vgo:hover{background:var(--navy);color:var(--site-w)}
+
+/* 아래 띠 — 홈페이지 푸터처럼 남색 */
+.sfoot{background:var(--navy);color:var(--d-navy-200);padding:40px 0 44px;font-size:13px;line-height:1.75}
+.sfoot .hw{max-width:1280px;margin:0 auto;padding:0 80px;display:flex;flex-wrap:wrap;gap:16px 40px;align-items:flex-start}
+.sfoot .nm{font-size:19px;font-weight:800;letter-spacing:-.04em;color:var(--site-w);flex:1;min-width:200px}
+.sfoot .nm i{font-style:normal;color:var(--d-navy-400);margin:0 5px;font-weight:400}
+.sfoot .nm b{font-weight:800;color:var(--gold-l)}
+.sfoot p{margin:0}
+.sfoot a{color:var(--site-w);text-decoration:none}
+
+@media(max-width:1024px){ header.top .hw,.sfoot .hw{padding:0 40px} }
+@media(max-width:760px){
+  header.top .hw,.sfoot .hw{padding:0 20px}
+  header.top .hw{height:60px;gap:12px}
+  .logo{font-size:19px}
+  header .pick{height:38px;padding:0 14px}
+  .wrap{padding:0 16px 64px}
+  .hero{padding:36px 0 28px}
+  .hero p{font-size:15px}
+  .card{padding:26px 18px;margin-top:16px;scroll-margin-top:72px}
+  .lab{font-size:17px;margin-bottom:18px}
+  .panel{padding:18px 14px 16px}
+  .cal{gap:3px}
+  .dc{height:44px;font-size:14.5px}
+  .tgrid{gap:6px}
+  .tb{height:62px}
+  .tb b{font-size:17px}
+}
+@media(max-width:380px){ .row2{grid-template-columns:1fr} }
+</style>
 </head>
-<body>
+<body class="d-site">
+<header class="top"><div class="hw">
+  <a class="logo" href="https://daol105-site.daol105.workers.dev/">다올105<i>×</i><b>대치더올</b></a>
+  <span class="sp"></span>
+  <a class="pick" href="https://daol105-site.daol105.workers.dev/">홈으로 가기</a>
+</div></header>
 <div class="wrap" id="app">
   <div class="hero">
     <div class="k">다올105 학원 · 상담 신청 & 예약</div>
@@ -135,17 +330,15 @@
   </div>
 
   <div class="card">
-    <div class="lab"><span class="n">2</span> 상담 과목·분야 (복수 선택 가능)</div>
+    <div class="lab"><span class="n">2</span> 상담 과목 (복수 선택 가능)</div>
     <div class="subs" id="subs">
       <span class="sub" data-s="국어">국어<span class="t">레벨테스트 30분</span></span>
       <span class="sub" data-s="영어">영어<span class="t">레벨테스트 30분</span></span>
       <span class="sub" data-s="수학">수학<span class="t">레벨테스트 30분</span></span>
-      <span class="sub" data-s="과학">과학<span class="t">테스트 없음</span></span>
-      <span class="sub" data-s="관리형독서실">관리형독서실(자습관)<span class="t">테스트 없음</span></span>
-      <span class="sub" data-s="수시컨설팅">수시 컨설팅<span class="t">테스트 없음</span></span>
-      <span class="sub" data-s="정시컨설팅">정시 컨설팅<span class="t">테스트 없음</span></span>
+      <span class="sub" data-s="과학">과학<span class="t">레벨테스트 1시간</span></span>
     </div>
     <div class="info" id="testInfo"></div>
+    <p class="more" id="askMore">관리형 자습관 운영 방식 · 수시 · 정시 컨설팅 설명을 먼저 듣고 싶으시면 → <a href="https://daol105-site.daol105.workers.dev/consulting#ask" target="_blank" rel="noopener">간단 문의 남기기</a></p>
   </div>
 
   <div class="card">
@@ -161,7 +354,17 @@
 
   <div class="card">
     <div class="lab"><span class="n">4</span> 날짜·시간 선택</div>
-    <div class="days" id="days"></div>
+    <div class="panel" id="datePanel">
+      <div class="ph"><b>날짜 선택</b><span class="badge" id="dayBadge"></span></div>
+      <div class="mnav"><button type="button" id="calPrev" aria-label="이전 달">‹</button><span class="mt" id="calTitle"></span><button type="button" id="calNext" aria-label="다음 달">›</button></div>
+      <div class="cal" id="calGrid"></div>
+      <div class="legend"><span><i class="lo"></i>예약 가능</span><span><i class="ls"></i>선택됨</span><span><i class="lc"></i>예약 마감</span><span><i class="lp"></i>지난 날짜</span></div>
+    </div>
+    <div class="panel" id="timePanel">
+      <div class="ph"><b>시간 선택</b><span class="badge" id="timeBadge"></span></div>
+      <div class="tgrid" id="timeGrid"></div>
+      <p class="tnote">상담은 1시간입니다. 보이지 않는 시간은 마감되었습니다.</p>
+    </div>
     <div class="confirm" id="confirm"></div>
   </div>
 
@@ -191,18 +394,43 @@
   <div class="miss" id="miss"></div>
   <div class="foot">다올105 학원 · 상담 문의 <a href="tel:0316998111" style="color:inherit">031-699-8111</a> · 일요일 휴무</div>
 </div>
+<footer class="sfoot"><div class="hw">
+  <div class="nm">다올105<i>×</i><b>대치더올</b></div>
+  <div><p>다올105 국어 · 영어 <a href="tel:0316998111">031-699-8111</a></p><p>대치더올 수학 · 과학 <a href="tel:0317948158">031-794-8158</a></p></div>
+</div></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=72ddcbd2"></script>
 <script src="schedule-cal.js?v=71dbc54d"></script>
-<script src="consult-slots.js?v=17d5809d"></script>
+<script src="consult-slots.js?v=86869b80"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
    시각은 consult-slots.js 한 곳에서만 정한다. 대시보드 월간 일정표와 같은 원본을 써야
    "달력에서는 열려 있는데 여기서는 안 보이는" 어긋남이 생기지 않는다. */
 const CS = window.DaolConsultSlots;
 const TEST_SUBJECTS = CS.TEST_SUBJECTS, TEST_MIN = CS.TEST_MIN;
-const DAYS_AHEAD = 21, WD = ["일","월","화","수","목","금","토"];
+const WD = ["일","월","화","수","목","금","토"];
+/* ===== 예약이 열리는 기간 (원장 지시 2026-12-08 「2주일 뒤까지는 열리지 않았으면」) =====
+   숫자 · 낱말 하나만 바꾸면 된다. 날짜는 오늘을 0번째 날로 센다.
+     WINDOW_MODE = "after"  : 오늘부터 BLOCK_DAYS 일(오늘 포함)은 「예약 마감」, 그다음 날부터 DAYS_AHEAD 일 동안 연다.
+                              BLOCK_DAYS=14 · 오늘 12/8 → 12/8~12/21 마감, 12/22(15일째)부터 1/11 까지 열림.
+     WINDOW_MODE = "within" : 반대 뜻 — 내일부터 BLOCK_DAYS 일 동안만 연다(그 뒤는 마감).
+   BLOCK_DAYS = 0 이면 예전처럼 내일부터 DAYS_AHEAD 일을 연다. 당일 예약은 어느 쪽이든 받지 않는다(2026-10-11 원장 지시).
+   ※ 화면에서만 막는다 — 서버(Supabase bookings)에는 아직 날짜 막기가 없다. */
+const WINDOW_MODE = "after";
+const BLOCK_DAYS = 14;
+const DAYS_AHEAD = 21;
+function openRange(){   // 오늘 기준 몇 번째 날부터 몇 번째 날까지 여는가
+  if (WINDOW_MODE === "within") return {first: 1, last: Math.max(1, BLOCK_DAYS)};
+  const first = Math.max(1, BLOCK_DAYS);
+  return {first, last: first + DAYS_AHEAD - 1};
+}
+function inWindow(key){
+  const p = String(key).split("-").map(Number), t = new Date(); t.setHours(0,0,0,0);
+  const off = Math.round((new Date(p[0], p[1]-1, p[2]) - t) / 86400000);
+  const r = openRange();
+  return off >= r.first && off <= r.last;
+}
 
 const cfg = window.DAOL_CONFIG||{};
 const useSupa = !!(cfg.url && cfg.anonKey && window.supabase);
@@ -345,35 +573,96 @@ function renderTestInfo(){
     : `✅ 선택 과목은 레벨테스트가 없습니다. <b>상담 시간에 맞춰</b> 오시면 됩니다.`;
 }
 
-/* 날짜·슬롯 */
+/* 날짜·슬롯 — 달력 한 장(월 단위) + 시간 단추 3칸 (2026-12-08 원장 지시 「예약은 이런 느낌으로」)
+   어떤 날 · 어떤 시각을 여는지는 예전 규칙 그대로다: consult-slots.js(요일 규칙 · 방학 · 원장 일정 · 바쁜 시간 API)
+   + 공휴일 + 지난 시각 + 이미 잡힌 시각. 여기에 「열리는 기간」(openRange)만 더했다.
+   picked.date · picked.time 은 시간 단추를 눌렀을 때만 정해진다(검증 · 저장 데이터는 예전과 같다). */
+const CONSULT_MIN = CS.CONSULT_MIN || 60;
+let view = {ym: null, day: null};   // 달력에 보이는 달("YYYY-MM") · 달력에서 누른 날(화면 상태일 뿐, 저장 안 함)
+function todayKey(){ return iso(new Date()); }
+function slotsFor(key){
+  if(!inWindow(key)) return [];
+  const ov = Object.prototype.hasOwnProperty.call(OVERRIDES, key) ? OVERRIDES[key] : null;
+  if(ov == null && isHoliday(key)) return [];     // 공휴일은 닫음(대시보드와 같은 기준 — 그날 예외로 연 날만 연다)
+  return CS.forDate(key, {vacations: VACATIONS, override: ov, busy: BUSY}).filter(t => !isPast(key, t));   // 일요일·방학 중 평일·지난 시각은 열지 않음
+}
+function dayState(key){
+  if(key < todayKey()) return "past";
+  return slotsFor(key).some(t => !(taken[key]||new Set()).has(t)) ? "open" : "closed";
+}
+function ymOf(key){ return key.slice(0,7); }
+function addDays(n){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+n); return d; }
+function firstOpenDay(){
+  const r = openRange();
+  for(let i=r.first;i<=r.last;i++){ const k=iso(addDays(i)); if(dayState(k)==="open") return k; }
+  return null;
+}
+function dayLabel(key){
+  const [y,m,dd]=key.split("-").map(Number); const d=new Date(y,m-1,dd);
+  return `${m}월 ${dd}일 (${WD[d.getDay()]})`;
+}
 function buildDays(){
-  const wrap=$("days"); wrap.innerHTML="";
-  const today=new Date(); today.setHours(0,0,0,0);
-  /* 당일은 받지 않는다 — 내일부터 연다. 12일이면 13일부터 (2026-10-11 원장 지시) */
-  for(let i=1;i<=DAYS_AHEAD;i++){
-    const d=new Date(today); d.setDate(today.getDate()+i);
-    const dow=d.getDay();
-    const key=iso(d);
-    const ov = Object.prototype.hasOwnProperty.call(OVERRIDES, key) ? OVERRIDES[key] : null;
-    if(ov == null && isHoliday(key)) continue;     // 공휴일은 닫음(대시보드와 같은 기준 — 그날 예외로 연 날만 연다)
-    const slots = CS.forDate(key, {vacations: VACATIONS, override: ov, busy: BUSY}).filter(t => !isPast(key, t));
-    if(!slots.length) continue;                    // 일요일·방학 중 평일·지난 시각은 열지 않음
-    const el=document.createElement("div"); el.className="day";
-    const sat = dow===6 ? '<span class="sat">토</span>' : '';
-    el.innerHTML=`<div class="dh">${d.getMonth()+1}월 ${d.getDate()}일 (${WD[dow]}) ${sat}<span class="dm">* 다른 시간 마감</span></div>`;
-    const sc=document.createElement("div"); sc.className="slots";
-    slots.forEach(t=>{
-      const b=document.createElement("span"); b.className="slot"; b.textContent=t;
-      if((taken[key]||new Set()).has(t)){ b.classList.add("taken"); }
-      else b.addEventListener("click",()=>{
-        document.querySelectorAll(".slot.on").forEach(x=>x.classList.remove("on"));
-        b.classList.add("on"); picked.date=key; picked.time=t; renderConfirm(); updateBtn();
-      });
-      sc.appendChild(b);
-    });
-    el.appendChild(sc); wrap.appendChild(el);
+  if(picked.date) view.day = picked.date;
+  if(view.day && view.day !== picked.date && dayState(view.day) !== "open") view.day = null;
+  if(!view.day) view.day = firstOpenDay();
+  const minYM = ymOf(todayKey()), maxYM = ymOf(iso(addDays(openRange().last)));
+  if(!view.ym) view.ym = view.day ? ymOf(view.day) : ymOf(iso(addDays(openRange().first)));
+  if(view.ym < minYM) view.ym = minYM;
+  if(view.ym > maxYM) view.ym = maxYM;
+  renderCal(minYM, maxYM); renderTimes();
+}
+function shiftMonth(n){
+  const [y,m]=view.ym.split("-").map(Number); const d=new Date(y, m-1+n, 1);
+  view.ym = d.getFullYear()+"-"+pad(d.getMonth()+1); buildDays();
+}
+function renderCal(minYM, maxYM){
+  const [y,m]=view.ym.split("-").map(Number);
+  $("calTitle").textContent = `${y}년 ${m}월`;
+  $("calPrev").disabled = view.ym <= minYM;
+  $("calNext").disabled = view.ym >= maxYM;
+  $("dayBadge").textContent = view.day ? dayLabel(view.day) : "";
+  const grid=$("calGrid"); grid.innerHTML="";
+  WD.forEach((w,i)=>{ const h=document.createElement("div"); h.className="wd"+(i===0?" su":i===6?" sa":""); h.textContent=w; grid.appendChild(h); });
+  const lead=new Date(y,m-1,1).getDay(), last=new Date(y,m,0).getDate(), tk=todayKey();
+  for(let i=0;i<lead;i++) grid.appendChild(document.createElement("span"));
+  for(let dd=1;dd<=last;dd++){
+    const key=y+"-"+pad(m)+"-"+pad(dd), st=dayState(key);
+    const b=document.createElement("button"); b.type="button"; b.textContent=dd;
+    b.className="dc "+st+(key===view.day?" sel":"")+(key===tk?" today":"");
+    b.setAttribute("aria-label", dayLabel(key)+" "+(st==="open"?"예약 가능":st==="past"?"지난 날짜":"예약 마감"));
+    if(st==="open"){ b.setAttribute("aria-pressed", key===view.day ? "true" : "false"); b.addEventListener("click",()=>selectDay(key)); }
+    else b.disabled = true;
+    grid.appendChild(b);
   }
 }
+function selectDay(key){
+  if(key !== picked.date && picked.date){ picked.date=null; picked.time=null; renderConfirm(); updateBtn(); }   // 다른 날을 누르면 고른 시각은 풀린다
+  view.day = key; buildDays();
+}
+function renderTimes(){
+  const wrap=$("timeGrid"); wrap.innerHTML="";
+  $("timeBadge").textContent = picked.time && picked.date===view.day ? picked.time+" 선택" : "";
+  if(!view.day){
+    wrap.innerHTML = '<div class="tempty" style="grid-column:1/-1">지금 예약할 수 있는 날짜가 없습니다.<br>상담 문의 <a href="tel:0316998111">031-699-8111</a> 로 연락 주세요.</div>';
+    return;
+  }
+  const key=view.day, slots=slotsFor(key);
+  if(!slots.length){ wrap.innerHTML = '<div class="tempty" style="grid-column:1/-1">이 날은 예약이 마감되었습니다. 다른 날짜를 골라 주세요.</div>'; return; }
+  slots.forEach(t=>{
+    const b=document.createElement("button"); b.type="button"; b.className="tb";
+    const isTaken=(taken[key]||new Set()).has(t);
+    b.innerHTML=`<b>${t}</b><small>${isTaken ? "마감" : "~ "+fromMin(toMin(t)+CONSULT_MIN)}</small>`;
+    if(isTaken){ b.classList.add("taken"); b.disabled=true; b.setAttribute("aria-label", t+" 마감"); }
+    else{
+      if(picked.date===key && picked.time===t) b.classList.add("on");
+      b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false");
+      b.addEventListener("click",()=>{ picked.date=key; picked.time=t; renderTimes(); renderConfirm(); updateBtn(); });
+    }
+    wrap.appendChild(b);
+  });
+}
+$("calPrev").addEventListener("click",()=>shiftMonth(-1));
+$("calNext").addEventListener("click",()=>shiftMonth(1));
 function renderConfirm(){
   const box=$("confirm");
   if(!picked.date||!picked.time){ box.classList.remove("show"); return; }
@@ -510,7 +799,7 @@ async function loadDayRules(){
    지금처럼(이 장부만 보고) 연다 — 신청이 막히지 않게. sources 에 error 가 있어도 받은 것만큼은 닫는다.
    돌려주는 값: 읽었으면 true, 못 읽었으면 false(그때는 BUSY 의 api 몫을 건드리지 않는다). */
 async function loadBusyApi(){
-  const t0 = new Date(), t1 = new Date(); t1.setDate(t0.getDate() + DAYS_AHEAD + 1);
+  const t0 = new Date(), t1 = new Date(); t1.setDate(t0.getDate() + openRange().last + 1);
   const list = await CS.fetchBusy(iso(t0), iso(t1));
   if(!list) return false;
   BUSY = BUSY.filter(b=>b.src!=="api").concat(list);
@@ -518,6 +807,7 @@ async function loadBusyApi(){
 }
 /* 저장 직전 확인 — 고른 시각이 방금 다른 입구에서 잡혔는가(바쁜 시간 API 를 다시 읽어 본다). 못 읽으면 막지 않는다. */
 async function slotStillOpen(d, t){
+  if(!inWindow(d)) return false;
   if(!(await loadBusyApi())) return true;
   const ov = Object.prototype.hasOwnProperty.call(OVERRIDES, d) ? OVERRIDES[d] : null;
   return CS.forDate(d, {vacations: VACATIONS, override: ov, busy: BUSY}).indexOf(t) >= 0;
@@ -577,7 +867,7 @@ $("submit").addEventListener("click",async()=>{
       +`</p></div>
         <div class="card">
           ${EXAM ? '<p style="margin:0 0 10px;font-weight:700">📄 상담 당일 이번 2학기 중간고사 시험지를 꼭 가져와 주세요. 레벨테스트는 없습니다.</p>' : ''}<p style="margin:0 0 10px">소중한 정보를 기입해주셔서 감사합니다.</p>
-          <p style="margin:0 0 10px;color:var(--sub);font-size:14px">작성해주신 상담원서를 바탕으로 학생의 현재 (국어·수학·영어·과학·수시/정시 컨설팅·관리형독서실 중 상담받는 과목·분야의) 학습 상태와 학원 이력을 종합 분석하여, <b>맞춤형 학습 방향을 설계</b>해드릴 예정입니다.</p>
+          <p style="margin:0 0 10px;color:var(--sub);font-size:14px">작성해주신 상담원서를 바탕으로 학생의 현재 (국어·영어·수학·과학 중 상담받는 과목의) 학습 상태와 학원 이력을 종합 분석하여, <b>맞춤형 학습 방향을 설계</b>해드릴 예정입니다.</p>
           <p style="margin:0;color:var(--faint);font-size:12.5px">※ 상담 후 등록으로 이어지지 않을 경우, 기입하신 정보는 즉시 폐기됩니다.</p>
         </div>
         <div class="card">
