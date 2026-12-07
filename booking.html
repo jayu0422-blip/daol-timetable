@@ -826,9 +826,9 @@ async function loadBusyApi(){
 /* 저장 직전 확인 — 고른 시각이 방금 다른 입구에서 잡혔는가(바쁜 시간 API 를 다시 읽어 본다). 못 읽으면 막지 않는다. */
 async function slotStillOpen(d, t){
   if(!inWindow(d)) return false;
-  if(!(await loadBusyApi())) return true;
+  if(!(await loadBusyApi())) return inWindow(d);   // 기다리는 사이 자정이 지났을 수 있어 한 번 더
   const ov = Object.prototype.hasOwnProperty.call(OVERRIDES, d) ? OVERRIDES[d] : null;
-  return CS.forDate(d, {vacations: VACATIONS, override: ov, busy: BUSY}).indexOf(t) >= 0;
+  return inWindow(d) && CS.forDate(d, {vacations: VACATIONS, override: ov, busy: BUSY}).indexOf(t) >= 0;
 }
 /* 저장 성공 직후 두 폰 알림 — 기다리지 않는다(keepalive 로 화면이 바뀌어도 끝까지 간다). */
 function notifyPhones(rec){
