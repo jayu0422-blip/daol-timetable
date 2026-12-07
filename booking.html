@@ -636,6 +636,7 @@ function renderCal(minYM, maxYM){
   }
 }
 function selectDay(key){
+  if(dayState(key) !== "open"){ buildDays(); return; }   // 화면이 낡았으면(자정이 지나 마감된 날 등) 다시 그린다
   if(key !== picked.date && picked.date){ picked.date=null; picked.time=null; renderConfirm(); updateBtn(); }   // 다른 날을 누르면 고른 시각은 풀린다
   view.day = key; buildDays();
 }
@@ -656,11 +657,27 @@ function renderTimes(){
     else{
       if(picked.date===key && picked.time===t) b.classList.add("on");
       b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false");
-      b.addEventListener("click",()=>{ picked.date=key; picked.time=t; renderTimes(); renderConfirm(); updateBtn(); });
+      b.addEventListener("click",()=>{
+        if(!slotsFor(key).includes(t) || (taken[key]||new Set()).has(t)){   // 그사이 마감됐으면 고르지 않고 다시 그린다
+          if(picked.date===key){ picked.date=null; picked.time=null; }
+          buildDays(); renderConfirm(); updateBtn(); return;
+        }
+        picked.date=key; picked.time=t; renderTimes(); renderConfirm(); updateBtn();
+      });
     }
     wrap.appendChild(b);
   });
 }
+/* 페이지를 자정 너머까지 열어 두면 「열리는 기간」이 하루 밀린다 — 날이 바뀌면 달력을 다시 그리고, 기간 밖이 된 선택은 푼다 */
+let shownDay = todayKey();
+function rollDay(){
+  if(todayKey() === shownDay) return;
+  shownDay = todayKey();
+  if(picked.date && !slotsFor(picked.date).includes(picked.time)){ picked.date=null; picked.time=null; }
+  buildDays(); renderConfirm(); updateBtn();
+}
+setInterval(rollDay, 60000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) rollDay(); });
 $("calPrev").addEventListener("click",()=>shiftMonth(-1));
 $("calNext").addEventListener("click",()=>shiftMonth(1));
 function renderConfirm(){
