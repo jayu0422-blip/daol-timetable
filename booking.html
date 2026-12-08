@@ -418,9 +418,12 @@ const WD = ["일","월","화","수","목","금","토"];
      WINDOW_MODE = "within" : 반대 뜻 — 내일부터 BLOCK_DAYS 일 동안만 연다(그 뒤는 마감).
    BLOCK_DAYS = 0 이면 예전처럼 내일부터 DAYS_AHEAD 일을 연다. 당일 예약은 어느 쪽이든 받지 않는다(2026-10-11 원장 지시).
    ※ 화면에서만 막는다 — 서버(Supabase bookings)에는 아직 날짜 막기가 없다. */
+/* 2026-12-08 23시 원장 「(SYSTEM 원장 주간판과) 둘이 안 맞아, 맞게 해줘」 → 2주 막기를 풀고 SYSTEM 처럼 내일부터 연다.
+   빈 칸 · 찬 칸은 원래 같은 자료(바쁜 시간 API · 예약 장부)를 읽으니, 날짜 막기만 없애면 두 화면이 같아진다.
+   DAYS_AHEAD 34 = 내일부터 34일(오늘 12/8 → 12/9 ~ 1/11, 바꾸기 전 마지막 날과 같다). 당일 예약은 그대로 받지 않는다. */
 const WINDOW_MODE = "after";
-const BLOCK_DAYS = 14;
-const DAYS_AHEAD = 21;
+const BLOCK_DAYS = 0;
+const DAYS_AHEAD = 34;
 function openRange(){   // 오늘 기준 몇 번째 날부터 몇 번째 날까지 여는가
   if (WINDOW_MODE === "within") return {first: 1, last: Math.max(1, BLOCK_DAYS)};
   const first = Math.max(1, BLOCK_DAYS);
