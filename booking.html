@@ -353,6 +353,22 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
       <textarea id="reason" style="min-height:96px" placeholder="좋은 예시&#10;· 중3 1학기까지 수학 A였는데, 이번 2학기 서술형에서 크게 감점되어 B로 떨어졌습니다. 풀이 과정을 쓰는 법을 못 잡는 것 같아요.&#10;· 고1 첫 내신에서 영어 4등급을 받았습니다. 단어는 외우는데 문법·구문에서 무너지는 느낌이라 진단을 받고 싶습니다.&#10;(× '성적이 떨어져서' 처럼 한 줄로만 쓰시면 상담 준비가 어렵습니다)"></textarea>
       <div class="fl">목표 학교 (고등학교 or 대학교) <span class="req">*</span></div>
       <input id="target" placeholder="예: 하남고 / 한양대"/>
+      <!-- 유입 경로(원장 12/8 04:11) — 선택지는 SYSTEM 상담 카드 「유입경로」와 같은 값(DeskConsole SRC). 저장은 상담계기 끝 한 줄 -->
+      <div class="fl">다올105 · 대치더올을 어디서 보고 오셨나요 <span style="font-weight:400;color:#888">(선택)</span></div>
+      <select id="heard">
+        <option value="">고르지 않음</option>
+        <option>네이버 블로그</option>
+        <option>네이버 검색</option>
+        <option>맘카페</option>
+        <option>인스타그램</option>
+        <option>유튜브</option>
+        <option>학부모 소개</option>
+        <option>친구 소개</option>
+        <option>전단지</option>
+        <option>아파트광고</option>
+        <option>간판</option>
+        <option>그 밖</option>
+      </select>
     </div>
   </div>
 
@@ -397,7 +413,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
 
   <button class="btn" id="submit" disabled>상담 예약하기</button>
   <div class="miss" id="miss"></div>
-  <div class="foot">다올105 학원 · 상담 문의 <a href="tel:0316998111" style="color:inherit">031-699-8111</a> · 일요일 휴무</div>
+  <div class="foot">다올105 학원 · 상담 문의 <a href="tel:0316998111" style="color:inherit">031-699-8111</a> · 운영 평일 16:00~22:00 · 토 · 일 09:00~22:00</div>
 </div>
 <footer class="sfoot"><div class="hw">
   <div class="nm">다올105<i>×</i><b>대치더올</b></div>
@@ -865,7 +881,8 @@ $("submit").addEventListener("click",async()=>{
     school:$("school").value.trim(), grade:$("grade").value,
     subjects:[...picked.subjects].join(","), level_test_min:testMinutes(),
     birth:birthISO() || null, gender:$("gender").value, address:$("addr").value.trim(),
-    reason:(EXAM ? "[시험지 피드백 상담 · 레벨테스트 없음] " : "") + $("reason").value.trim(),
+    reason:(EXAM ? "[시험지 피드백 상담 · 레벨테스트 없음] " : "") + $("reason").value.trim()
+      + ($("heard").value ? "\n[알게 된 경로] " + $("heard").value : ""),   // 유입 경로(선택) — 노션 기타사항 「상담계기」 끝에 남는다
     target_school:$("target").value.trim(), consent:true,
     source: FROM ? "web:" + FROM : "web",   // 입구 집계 — 네이버 플레이스 등 ?from= 꼬리표
     signature:$("sig").toDataURL("image/png") };
