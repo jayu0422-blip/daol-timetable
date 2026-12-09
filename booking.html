@@ -180,6 +180,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--navy);outline-of
 .dc.open{background:var(--d-navy-100);color:var(--navy);font-weight:800;cursor:pointer}
 .dc.open:hover{background:var(--d-navy-200)}
 .dc.closed{background:var(--d-gray-100);color:var(--d-gray-400)}
+.dc.wait{background:repeating-linear-gradient(135deg,var(--d-gray-100) 0 4px,var(--site-w) 4px 8px);color:var(--d-gray-400)}
 .dc.sel{background:var(--navy);color:var(--site-w)}
 .dc.today::after{content:"";position:absolute;left:50%;bottom:5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:12.5px;color:var(--sub)}
@@ -189,6 +190,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--navy);outline-of
 .legend .ls{background:var(--navy)}
 .legend .lc{background:var(--d-gray-100);border:1px solid var(--d-gray-200)}
 .legend .lp{background:var(--site-w);border:1px solid var(--d-gray-200)}
+.legend .lw{background:repeating-linear-gradient(135deg,var(--d-gray-100) 0 3px,var(--site-w) 3px 6px);border:1px solid var(--d-gray-200)}
+.wnote{margin:12px 0 0;font-size:13.5px;font-weight:700;color:var(--navy)}
 .tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tb{height:66px;border:1px solid var(--field);background:var(--site-w);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   padding:0 4px;font-variant-numeric:tabular-nums;transition:background-color .15s var(--ease)}
@@ -359,7 +362,8 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
       <div class="ph"><b>날짜 선택</b><span class="badge" id="dayBadge"></span></div>
       <div class="mnav"><button type="button" id="calPrev" aria-label="이전 달">‹</button><span class="mt" id="calTitle"></span><button type="button" id="calNext" aria-label="다음 달">›</button></div>
       <div class="cal" id="calGrid"></div>
-      <div class="legend"><span><i class="lo"></i>예약 가능</span><span><i class="ls"></i>선택됨</span><span><i class="lc"></i>예약 마감</span><span><i class="lp"></i>지난 날짜</span></div>
+      <div class="legend"><span><i class="lo"></i>예약 가능</span><span><i class="ls"></i>선택됨</span><span><i class="lc"></i>예약 마감</span><span><i class="lw"></i>예약 열리기 전</span><span><i class="lp"></i>지난 날짜</span></div>
+      <p class="wnote" id="windowNote" hidden></p>
     </div>
     <div class="panel" id="timePanel">
       <div class="ph"><b>시간 선택</b><span class="badge" id="timeBadge"></span></div>
@@ -421,6 +425,9 @@ const WD = ["일","월","화","수","목","금","토"];
 /* 2026-12-08 23시 원장 「(SYSTEM 원장 주간판과) 둘이 안 맞아, 맞게 해줘」 → 2주 막기를 풀고 SYSTEM 처럼 내일부터 연다.
    빈 칸 · 찬 칸은 원래 같은 자료(바쁜 시간 API · 예약 장부)를 읽으니, 날짜 막기만 없애면 두 화면이 같아진다.
    DAYS_AHEAD 34 = 내일부터 34일(오늘 12/8 → 12/9 ~ 1/11, 바꾸기 전 마지막 날과 같다). 당일 예약은 그대로 받지 않는다. */
+/* 2026-12-09 원장 「왜 14일부터 안 떠 있었는지 · 앞으로 오류 없게」 → 기간 밖의 날은 「예약 마감」(다 참)이 아니라
+   빗금 「예약 열리기 전」으로 따로 보이고, 막기를 켜면 달력 아래에 「○월 ○일부터 예약을 받습니다」가 뜬다.
+   이 기간 설정은 이 화면에만 있고 SYSTEM 원장 주간판에는 없다 — 막기를 켜면 두 화면이 달라 보이는 게 정상이다. */
 const WINDOW_MODE = "after";
 const BLOCK_DAYS = 0;
 const DAYS_AHEAD = 34;
@@ -592,6 +599,7 @@ function slotsFor(key){
 }
 function dayState(key){
   if(key < todayKey()) return "past";
+  if(key > todayKey() && !inWindow(key)) return "wait";   // 열리는 기간 밖(막기 · 마지막 날 뒤) — 다 찬 「마감」과 구분
   return slotsFor(key).some(t => !(taken[key]||new Set()).has(t)) ? "open" : "closed";
 }
 function ymOf(key){ return key.slice(0,7); }
@@ -613,7 +621,12 @@ function buildDays(){
   if(!view.ym) view.ym = view.day ? ymOf(view.day) : ymOf(iso(addDays(openRange().first)));
   if(view.ym < minYM) view.ym = minYM;
   if(view.ym > maxYM) view.ym = maxYM;
-  renderCal(minYM, maxYM); renderTimes();
+  renderCal(minYM, maxYM); renderTimes(); renderWindowNote();
+}
+function renderWindowNote(){   // 막기가 켜져 있으면(첫날이 내일이 아니면) 언제부터 받는지 글로 알린다
+  const first = openRange().first, note = $("windowNote");
+  note.hidden = first <= 1;
+  note.textContent = first <= 1 ? "" : dayLabel(iso(addDays(first))) + "부터 예약을 받습니다.";
 }
 function shiftMonth(n){
   const [y,m]=view.ym.split("-").map(Number); const d=new Date(y, m-1+n, 1);
@@ -633,7 +646,7 @@ function renderCal(minYM, maxYM){
     const key=y+"-"+pad(m)+"-"+pad(dd), st=dayState(key);
     const b=document.createElement("button"); b.type="button"; b.textContent=dd;
     b.className="dc "+st+(key===view.day?" sel":"")+(key===tk?" today":"");
-    b.setAttribute("aria-label", dayLabel(key)+" "+(st==="open"?"예약 가능":st==="past"?"지난 날짜":"예약 마감"));
+    b.setAttribute("aria-label", dayLabel(key)+" "+(st==="open"?"예약 가능":st==="past"?"지난 날짜":st==="wait"?"예약 열리기 전":"예약 마감"));
     if(st==="open"){ b.setAttribute("aria-pressed", key===view.day ? "true" : "false"); b.addEventListener("click",()=>selectDay(key)); }
     else b.disabled = true;
     grid.appendChild(b);
