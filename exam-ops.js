@@ -17,12 +17,12 @@
  */
 window.DaolExamOps = (function () {
   const DOW = ["일", "월", "화", "수", "목", "금", "토"];
-  const TYPES = ["직보", "보강", "휴강", "행사", "정규", "보류", "메모", "배정"];
+  const TYPES = ["직보", "보강", "휴강", "행사", "정규", "보류", "메모", "배정", "시간"];
   const TYPE_LABEL = { 직보: "직전보강", 행사: "설명회·행사" };
   const typeLabel = t => TYPE_LABEL[t] || t;
   const TEMP_TYPES = ["직보", "보강", "정규", "보류", "행사"];   // 시간표에 블록으로 올라가는 종류
   const TYPE_HELP = { 직보: "시험 직전 보강 — 시간·강의실 필요", 보강: "쉰 수업을 대신해 다른 날 여는 수업 — 수업일지에 칸이 생김(시간·강의실 필요)", 휴강: "그 날 그 반 수업 없음", 정규: "공휴일·연휴여도 평소대로 수업",
-                      보류: "아직 결정 안 됨(원장 확인)", 메모: "그 날 전체 안내(예: 추석 연휴 전체 휴강)", 배정: "그 날만 이 반의 강의실을 바꿈(전체 일정표에서 지정)", 행사: "설명회 등 학원 행사 — 적은 이름 그대로 표에 표시, 수업일지에는 안 잡힘(시간·강의실 필요)" };
+                      보류: "아직 결정 안 됨(원장 확인)", 메모: "그 날 전체 안내(예: 추석 연휴 전체 휴강)", 배정: "그 날만 이 반의 강의실을 바꿈(전체 일정표에서 지정)", 시간: "그 날만 이 반의 수업 시간을 바꿈(반을 정해 시간 · 필요하면 강의실까지)", 행사: "설명회 등 학원 행사 — 적은 이름 그대로 표에 표시, 수업일지에는 안 잡힘(시간·강의실 필요)" };
   let dep = null, rows = [], host = null, bannerHost = null, bannerDay = null, booted = false;
 
   const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -232,15 +232,27 @@ window.DaolExamOps = (function () {
     const r = entriesOn(d).find(x => typeOf(x) === "배정" && body(x).course_id === courseId && x.room);
     return r ? r.room : null;
   }
+  /* 그 날만 시간 바꾸기(원장 12/17 「오늘 중1은 5시에 3강실」) — 「시간」 줄(반 course_id + slots HH:MM-HH:MM)이 있으면 그 날 그 반 시간을 바꾼다.
+     「배정」 줄과 따로 둬서 강의실 지정 · 해제가 시간을 건드리지 않는다. 끝 시각이 없거나 앞뒤가 뒤집힌 줄은 무시. */
+  function timeOverrideOf(d, courseId) {
+    const r = entriesOn(d).find(x => typeOf(x) === "시간" && body(x).course_id === courseId && x.slots);
+    if (!r) return null;
+    const t = timeOf(r);
+    return (t.start == null || t.bad || t.endGuessed) ? null : { start: t.start, end: t.end, room: r.room || null };
+  }
   function assignForDate(d) {
     const courses = (dep.getCourses ? dep.getCourses() : []) || [];
     const day = dowOf(d);
     const base = (dep.assignDay(day) || {}).items || [];
     const offIds = offCourseIds(d, courses), keepIds = keepCourseIds(d), allOff = allOffThatDay(d);
+    const perCourse = {};
+    base.forEach(it => { perCourse[it.c.id] = (perCourse[it.c.id] || 0) + 1; });
     const items = base.map(it => {
-      const ov = roomOverrideOf(d, it.c.id);
+      const tv = perCourse[it.c.id] === 1 ? timeOverrideOf(d, it.c.id) : null;   // 그 날 수업이 한 번인 반만(두 번이면 어느 칸인지 모름)
+      const ov = roomOverrideOf(d, it.c.id) || (tv && tv.room);
       const off = (allOff && !keepIds.has(it.c.id)) || offIds.has(it.c.id);
-      return { c: it.c, s: it.s, room: ov || it.room, autoRoom: it.room, overridden: !!ov, roomRole: it.roomRole, off, conflict: false };
+      return { c: it.c, s: tv ? Object.assign({}, it.s, { start: tv.start, end: tv.end }) : it.s, room: ov || it.room, autoRoom: it.room, overridden: !!ov || !!tv,
+               timeChanged: !!tv, origS: tv ? it.s : null, roomRole: it.roomRole, off, conflict: false };
     });
     const temps = entriesOn(d).filter(r => timeOf(r).start != null && TEMP_TYPES.indexOf(typeOf(r)) >= 0).map(r => {
       const t = timeOf(r);
