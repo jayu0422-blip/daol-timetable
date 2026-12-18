@@ -188,6 +188,9 @@ window.DaolExamOps = (function () {
   }
   function matchCourse(r, c) { return matchedCourses(r).strong.some(x => x.id === c.id); }
   function isOffThatDay(c, d) { return entriesOn(d).some(r => typeOf(r) === "휴강" && matchCourse(r, c)); }
+  /* 그날 휴강 줄의 hideOnTv 가 이 반 id 와 똑같으면 — 폐강 반처럼 복도 TV 에서 칸째 빼는 날(원장 12/19 01시 「미사고1영어 클리닉은 없애줘 폐강이라」).
+     반 이름 일치가 아니라 id 로만 고른다(다른 반이 같이 숨지 않게, Codex R3). 휴강 판정 · admin 그리드 · 포털은 그대로(TV 그리기에만 쓴다). */
+  function hiddenOnTvThatDay(c, d) { return !!c && !!c.id && entriesOn(d).some(r => typeOf(r) === "휴강" && body(r).hideOnTv === c.id); }
 
   /* 자동 제안: 강사 선호 순서로 그 시간에 비어 있는 첫 방 */
   function suggestRoom(r, quiet) {
@@ -258,7 +261,8 @@ window.DaolExamOps = (function () {
       const ov = roomOverrideOf(d, it.c.id) || (tv && tv.room);
       const off = (allOff && !keepIds.has(it.c.id)) || offIds.has(it.c.id);
       return { c: it.c, s: tv ? Object.assign({}, it.s, { start: tv.start, end: tv.end }) : it.s, room: ov || it.room, autoRoom: it.room, overridden: !!ov || !!tv,
-               timeChanged: !!tv, origS: tv ? it.s : null, roomRole: it.roomRole, off, conflict: false };
+               timeChanged: !!tv, origS: tv ? it.s : null, roomRole: it.roomRole, off, conflict: false,
+               hideOnTv: offIds.has(it.c.id) && hiddenOnTvThatDay(it.c, d) };
     });
     const temps = entriesOn(d).filter(r => timeOf(r).start != null && TEMP_TYPES.indexOf(typeOf(r)) >= 0).map(r => {
       const t = timeOf(r);
