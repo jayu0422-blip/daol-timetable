@@ -101,6 +101,12 @@ window.DaolExamOps = (function () {
   const entriesOn = d => rows.filter(r => r.d === d);
   const roomLabel = k => { const r = (dep.rooms || []).find(x => x.key === k); return r ? r.label : (k || ""); };
   /* 표에 쓰는 이름: 설명회·보강은 적은 수업명 그대로, 나머지는 반+과목+종류 */
+  /* 설명회 · 행사에 여러 선생님이 들어가면 body.teachers 에 「윤재영 · 김영하 · 임결」처럼 적는다(원장 12/19 01시).
+     who(대표 한 사람)는 그대로 둔다 — 원장 상담 일정이 who 로 그 시간을 막고, 겹침 · 빈 방 계산도 who 로 한다. 보여 주기에만 쓴다. */
+  function teachersOf(r) {
+    const v = body(r).teachers;
+    return typeof v === "string" && v.trim() && v.length <= 60 ? v.trim() : "";
+  }
   function tempName(r) {
     const t = typeOf(r);
     if (t === "행사") return r.school || r.subjects || "행사";
@@ -257,7 +263,7 @@ window.DaolExamOps = (function () {
     const temps = entriesOn(d).filter(r => timeOf(r).start != null && TEMP_TYPES.indexOf(typeOf(r)) >= 0).map(r => {
       const t = timeOf(r);
       return { id: r.id, room: r.room || suggestRoom(r, true), start: t.start, end: t.end, type: typeOf(r), teacher: r.who, school: r.school, subj: r.subjects,
-               name: tempName(r), suggested: !r.room, conflict: false, bad: t.bad, endGuessed: t.endGuessed };
+               name: tempName(r), suggested: !r.room, conflict: false, bad: t.bad, endGuessed: t.endGuessed, teachers: teachersOf(r) };
     });
     /* 겹침 재계산 — 휴강인 반은 방을 비운 것으로 본다 */
     const live = items.filter(it => !it.off).map(it => ({ ref: it, room: it.room, s: it.s }))
