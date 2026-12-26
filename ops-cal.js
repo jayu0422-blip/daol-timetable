@@ -692,8 +692,8 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
               : '위에서 상담 시각을 먼저 고르세요.') + '</div>' +
           '<button class="oc-b p" id="bkGo" style="width:100%;margin-top:8px"' + (canBook ? "" : " disabled") + '>상담확정</button>' +
           '<div class="oc-err" id="bkErr" hidden></div>' +
-          '<div class="oc-note">상담확정을 누르면 그 자리가 잠기고, 학부모에게 <b>준비물 안내 문자</b>가, ' +
-            '원장님께 <b>예약 알림</b>이 나갑니다. 노션 「신규상담」에도 자동으로 올라갑니다.</div>'
+          '<div class="oc-note">상담확정을 누르면 그 자리가 잠깁니다. 학부모님께는 저절로 나가지 않으니 ' +
+            '<b>안내 문자를 따로 보내셔야 합니다</b>. 노션 「신규상담」에도 자동으로 올라갑니다.</div>'
         ) : '') +
       '</div>' +
 
