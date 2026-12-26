@@ -153,6 +153,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--navy);outline-of
 .sub{border:1px solid var(--field);background:var(--site-w);padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer;user-select:none;
   letter-spacing:-.02em;transition:background-color .15s var(--ease),color .15s var(--ease)}
 .sub:hover{border-color:var(--navy)}
+/* 학교 고르기 — 과목 칸과 같은 모양 */
+.pick{display:flex;flex-direction:column;gap:8px}
+.pick[hidden]{display:none}
+.pick .sub{min-height:46px;color:var(--ink)}
+.pick .wait{font-size:14px;color:var(--faint);line-height:1.7}
 .sub.on{background:var(--navy);border-color:var(--navy);color:var(--site-w)}
 .sub .t{font-size:12px;font-weight:400;color:var(--faint);display:block;margin-top:2px}
 .sub.on .t{color:var(--gold-l)}
@@ -329,26 +334,10 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
       </div>
       <div class="fl">학부모 연락처 <span class="req">*</span></div>
       <input id="phone" inputmode="numeric" placeholder="010…"/>
-      <div class="row2">
-        <div>
-          <div class="fl"><label for="grade" id="gradeLab">학년</label> <span class="req">*</span></div>
-          <select id="grade"><option value="">선택</option></select>
-        </div>
-        <div id="schoolBox">
-          <div class="fl"><label for="school" id="schoolLab">학교</label> <span class="req">*</span></div>
-          <input id="school" placeholder="예: 미사중"/>
-        </div>
-      </div>
-      <div class="row2" id="highRow" hidden>
-        <div>
-          <div class="fl"><label for="high" id="highLab">고등학교</label> <span class="req">*</span></div>
-          <select id="high"><option value="">선택</option></select>
-        </div>
-        <div id="highEtcBox" hidden>
-          <div class="fl"><label for="highEtc">학교 이름</label> <span class="req">*</span></div>
-          <input id="highEtc" placeholder="학교 이름을 적어 주세요"/>
-        </div>
-      </div>
+      <div class="fl"><label for="grade" id="gradeLab">학년</label> <span class="req">*</span></div>
+      <select id="grade"><option value="">선택</option></select>
+      <div class="pick" id="schoolBox"></div>
+      <div class="pick" id="nextBox"></div>
       <div class="fl">집주소 <span class="req">*</span></div>
       <input id="addr" placeholder="아파트 이름 or 동까지만 (예: 미사강변센트럴자이)"/>
     </div>
@@ -372,9 +361,10 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
       <div class="fl">상담을 요청하게 된 계기 <span class="req">*</span></div>
       <div class="hint" style="margin-top:0">구체적으로 적어주실수록 상담 준비가 정확해집니다. 어떤 과목의 어떤 부분이, 언제부터, 어떤 상황인지 함께 적어주세요.</div>
       <textarea id="reason" style="min-height:96px" placeholder="좋은 예시&#10;· 중3 1학기까지 수학 A였는데, 이번 2학기 서술형에서 크게 감점되어 B로 떨어졌습니다. 풀이 과정을 쓰는 법을 못 잡는 것 같아요.&#10;· 고1 첫 내신에서 영어 4등급을 받았습니다. 단어는 외우는데 문법·구문에서 무너지는 느낌이라 진단을 받고 싶습니다.&#10;(× '성적이 떨어져서' 처럼 한 줄로만 쓰시면 상담 준비가 어렵습니다)"></textarea>
+      <div class="pick" id="goalBox"></div>
       <div class="f" id="targetBox">
-        <div class="fl"><label for="target" id="targetLab">목표 학교 (고등학교 or 대학교)</label> <span class="req">*</span></div>
-        <input id="target" placeholder="예: 하남고 / 한양대"/>
+        <div class="fl"><label for="target" id="targetLab">목표 대학교</label> <span class="req">*</span></div>
+        <input id="target" placeholder="예: 한양대"/>
       </div>
     </div>
   </div>
@@ -437,6 +427,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
 <script src="consult-slots.js?v=59c5bacf"></script>
 <script src="consult-text.js?v=79efac45"></script>
 <script src="consult-guide.js?v=739a7162"></script>
+<script src="school-list.js?v=cb907a3d"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
    시각은 consult-slots.js 한 곳에서만 정한다. 대시보드 월간 일정표와 같은 원본을 써야
@@ -623,22 +614,69 @@ if (EXAM && EXAM_CLOSED) {
    고등학생은 학교를 고르고, 예비 고1 은 갈 학교를 골라 「목표 학교」로 저장한다(지금 중학교는 「학교」로). */
 const BOOKED_DAY = CS.nowKst().date;
 if(!EXAM) CG.gradeOptions(BOOKED_DAY).forEach(o => $("grade").add(new Option(o.label, o.value)));
-CG.HIGH.concat("기타").forEach(h => $("high").add(new Option(h === "기타" ? "기타 (직접 쓰기)" : h, h)));
-const pickMode = () => EXAM ? "" : CG.schoolPick($("grade").value, BOOKED_DAY);
-const highVal = () => $("high").value === "기타" ? $("highEtc").value.trim() : $("high").value;
-const schoolVal = () => pickMode() === "now" ? highVal() : $("school").value.trim();
-const targetVal = () => pickMode() === "next" ? highVal() : $("target").value.trim();
-function renderSchool(){
-  const mode = pickMode(), g = $("grade").value;
-  $("highRow").hidden = !mode; $("highEtcBox").hidden = $("high").value !== "기타";
-  $("schoolBox").hidden = mode === "now"; $("targetBox").hidden = mode === "next";
-  $("schoolLab").textContent = mode === "next" ? "지금 다니는 중학교" : g === "초6" ? "지금 다니는 초등학교" : g === "N수" ? "졸업한 학교" : "학교";
-  $("highLab").textContent = mode === "next" ? "진학할 고등학교 (배정 전이면 희망 학교)" : "다니는 고등학교";
-  $("targetLab").textContent = mode === "now" || g === "N수" ? "목표 대학교" : g ? "목표 고등학교" : "목표 학교 (고등학교 or 대학교)";
-  $("target").placeholder = mode === "now" || g === "N수" ? "예: 한양대" : g ? "예: 하남고" : "예: 하남고 / 한양대";
+/* 학교는 눌러 고르고, 목록에 없으면 「기타」에 직접 쓴다. 기타에 담당 학교를 적으면 그 학교로 맞춰진다(school-list.js) */
+const SL = window.DaolSchools, TURN = !EXAM && CG.newGrade("중3", BOOKED_DAY) === "고1";
+const chosen = {school:{level:"", v:"", etc:""}, target:{level:"", v:"", etc:""}};
+const fieldsNow = () => SL.fields($("grade").value, TURN);
+function pickVal(key){   // 저장할 이름. 아직 못 고름 · 기타 빈칸이면 ""
+  const f = fieldsNow(), c = chosen[key];
+  if(!f || !f[key].options) return "";
+  if(c.v !== SL.ETC) return c.v;
+  return /[가-힣A-Za-z]{2}/.test(c.etc.replace(/\s/g, "")) ? SL.match(c.etc, f[key].options, f[key].level) || SL.tidy(c.etc) : "";
 }
+const schoolVal = () => pickVal("school");
+const targetVal = () => { const f = fieldsNow(); return !f ? "" : f.target.options ? pickVal("target") : $("target").value.trim(); };
+/* 기타 칸에서 바로 다른 단추를 누를 때 화면을 곧장 다시 그리면 누르던 단추가 밀려 그 누름이 사라진다 — 손을 뗀 뒤에 그린다 */
+let pressing = false, waiting = null;
+const afterPress = fn => { if(pressing) waiting = fn; else setTimeout(fn, 0); };
+document.addEventListener("pointerdown", () => { pressing = true; }, true);
+["pointerup","pointercancel"].forEach(t => document.addEventListener(t, () => { pressing = false; const fn = waiting; waiting = null; if(fn) setTimeout(fn, 60); }, true));
+function drawPick(box, key, f){   // f 가 없으면 숨긴다
+  box.hidden = !f; box.innerHTML = "";
+  if(!f) return;
+  const c = chosen[key], lab = document.createElement("div"), row = document.createElement("div");
+  lab.className = "fl"; lab.id = key + "Lab"; lab.innerHTML = f.label + (f.note ? " (" + f.note + ")" : "") + ' <span class="req">*</span>';
+  row.className = "subs"; row.setAttribute("role", "group"); row.setAttribute("aria-labelledby", lab.id);
+  f.options.forEach(o => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sub" + (c.v === o ? " on" : ""); b.dataset.pick = key; b.dataset.v = o; b.textContent = o;
+    b.setAttribute("aria-pressed", String(c.v === o));
+    row.append(b);
+  });
+  box.append(lab, row);
+  if(c.v !== SL.ETC) return;
+  const i = document.createElement("input");
+  i.id = key + "Etc"; i.maxLength = 30; i.value = c.etc; i.placeholder = "학교 이름"; i.setAttribute("aria-label", f.label + " 이름 직접 쓰기");
+  i.addEventListener("input", () => { c.etc = i.value; updateBtn(); });
+  i.addEventListener("change", () => {
+    const hit = SL.match(c.etc, f.options, f.level);
+    if(!hit) return;
+    c.v = hit; c.etc = "";
+    afterPress(() => { if($("schoolBox")){ renderSchool(); updateBtn(); } });
+  });
+  box.append(i);
+}
+function renderSchool(){
+  const f = fieldsNow();
+  ["school","target"].forEach(k => {   // 학교급이 바뀌거나 이 학년에 없는 답이면 비운다
+    const c = chosen[k], g = f && f[k];
+    if(g && g.options && (c.level !== g.level || (c.v && !g.options.includes(c.v)))) chosen[k] = {level:g.level, v:"", etc:""};
+  });
+  drawPick($("schoolBox"), "school", f && f.school);
+  if(!f){ $("schoolBox").hidden = false; $("schoolBox").innerHTML = '<div class="fl">학교 <span class="req">*</span></div><div class="wait">학년을 고르시면 학교를 고를 수 있습니다.</div>'; }
+  drawPick($("nextBox"), "target", f && f.next ? f.target : null);
+  drawPick($("goalBox"), "target", f && !f.next && f.target.options ? f.target : null);
+  $("targetBox").hidden = !f || !!f.target.options;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-pick]"); if(!b) return;
+  const key = b.dataset.pick, v = b.dataset.v;
+  chosen[key].v = v; renderSchool(); updateBtn();
+  const to = v === SL.ETC ? $(key + "Etc") : document.querySelector('[data-pick="' + key + '"][data-v="' + v + '"]');
+  if(to) to.focus({preventScroll: v !== SL.ETC});
+});
 if(CG.newGrade("중3", BOOKED_DAY) === "고1") $("gradeLab").textContent = "학년 (3월에 올라갈 학년)";
-["grade","high"].forEach(id => $(id).addEventListener("change", renderSchool));
+$("grade").addEventListener("change", renderSchool);
 renderSchool();
 
 /* 과목 선택 */
@@ -885,11 +923,11 @@ function missing(){
   if(!$("gender").value) m.push("성별");
   if(!/^01\d{8,9}$/.test($("phone").value.replace(/\D/g,""))) m.push("학부모 연락처");
   if(!$("grade").value) m.push("학년");
-  if(!schoolVal()) m.push("학교");
+  if(!schoolVal()) m.push(chosen.school.v === SL.ETC ? "학교 이름" : "학교");
   if(!$("addr").value.trim()) m.push("집주소");
   if(!picked.subjects.size) m.push("상담 과목·분야");
   if(!$("reason").value.trim()) m.push("상담 계기");
-  if(!targetVal()) m.push(pickMode() === "next" ? "진학할 고등학교" : "목표 학교");
+  if(!targetVal()) m.push(!fieldsNow() ? "목표 학교" : fieldsNow().target.label + (fieldsNow().target.options && chosen.target.v === SL.ETC ? " 이름" : ""));
   if(!picked.date||!picked.time) m.push("날짜·시간");
   if(!$("agree").checked) m.push("개인정보 동의");
   if(sigEmpty) m.push("서명");
@@ -900,7 +938,7 @@ function updateBtn(){
   $("submit").disabled=m.length>0 || SCHED!=="ok" || SAVING;
   $("miss").textContent = (m.length && m.length<=4) ? "남은 항목: "+m.join(", ") : "";
 }
-["name","birth","gender","phone","school","grade","high","highEtc","addr","reason","target"].forEach(id=>{
+["name","birth","gender","phone","grade","addr","reason","target"].forEach(id=>{
   $(id).addEventListener("input",updateBtn); $(id).addEventListener("change",updateBtn);
 });
 $("agree").addEventListener("change",updateBtn);
