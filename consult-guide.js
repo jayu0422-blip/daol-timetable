@@ -1,5 +1,5 @@
 /* ===== 상담 확정 안내 — 단 하나의 원본 (2026-12-26 원장 지시) =====
- * 완료 화면(booking.html)과 학부모 안내 글이 준비물 · 영상 · 도착 시각을 모두 여기서 가져간다.
+ * 완료 화면(booking.html)과 학부모 안내 글이 준비물 · 영상 · 도착 시각을 모두 여기서 가져간다. 글(문장)은 consult-text.js 에 따로 있다.
  *
  * 학년 읽는 법: 저장되는 값은 「신청한 날 다니는 학년」(초6 · 중1 … N수, SYSTEM 이 읽는 값 그대로)이다.
  *   12월 ~ 2월에 신청하면 원장 말씀의 학년(새 학년, 3월 기준)은 한 학년 위다 — 지금 중3 = 고1.
@@ -11,8 +11,7 @@
   var HIGH = ["하남고", "미사고", "미사강변고", "풍산고", "청아고"];
   var RECENT_FROM = "05-10", TEST_SUBJECTS = ["국어", "영어", "수학", "과학"];
   var ADDRESS = "하남시 미사강변대로226번안길 35 청담프라자 4층", MAP = "https://naver.me/FDn7cSGg", TEL = "031-699-8111";
-  /* 원장 2026-12-26 — 취소는 하루 전까지 부탁드린다. 완료 화면 · 취소 화면 · 안내 글이 모두 이 문장을 쓴다 */
-  var CANCEL_NOTE = "상담할 수 있는 시간이 한정되어 있습니다. 당일에 취소하시면 그 시간을 원했던 다른 학생이 상담을 받지 못하니, 취소와 시간 변경은 하루 전까지 부탁드립니다.";
+  var TEXT = root.DaolConsultText;   // 글은 consult-text.js 한 곳에만 있다
   var CHOICE = { title: "고교 선택 설명회", url: "https://youtu.be/yZVOCfBNM7U", must: true, part: "처음부터 1시간까지" };
   /* 미사고는 공개한 설명회 영상이 없다(2026-12-20) — 넣지 않는다 */
   var SCHOOL_VIDEO = {
@@ -48,19 +47,14 @@
     return saved === "고1" && String(slotDay) >= String(bookedDay).slice(0, 4) + "-" + RECENT_FROM;
   }
   function prep(saved, bookedDay, slotDay) {
-    var g = newGrade(saved, bookedDay);
-    var recent = "가장 최근에 본 시험의 과목별 점수를 기억해 오시면 됩니다.";
+    var g = newGrade(saved, bookedDay), P = TEXT.PREP, key;
+    if (!g) return P["모두"].slice();
     if (g === "초6" || g === "중1") {
       var when = g === "초6" || String(slotDay).slice(5, 7) === "12" ? "내년 " : isTurn(slotDay) ? "올해 " : "";
-      return ["없습니다. 아직 중학교 시험을 보지 않아 " + when + "중1 과정을 기준으로 상담합니다."];
+      return P["시험전"].map(function (x) { return x.replace("{해}", when); }).concat(P["모두"]);
     }
-    if (g === "중2") return [recent];
-    if (g === "중3") return [recent, "가내신을 알고 계시면 가내신 점수도 확인해 오시기 바랍니다."];
-    if (g === "고1") return high1Tested(saved, bookedDay, slotDay)
-      ? ["가장 최근에 본 전 과목 시험 점수를 확인해 오시기 바랍니다."]
-      : ["중3 가내신 점수를 확인해 오시기 바랍니다."];
-    if (!g) return [];
-    return ["전 과목이 나온 성적표를 모두 뽑아 오시기 바랍니다.", "한 과목 성적이 오를 수 있는지는 다른 과목 성적과 함께 봐야 알 수 있습니다."];
+    key = g === "고1" && high1Tested(saved, bookedDay, slotDay) ? "고1시험뒤" : P[g] ? g : "고2고3";
+    return P[key].concat(P["모두"]);
   }
   function video(saved, bookedDay, high) {
     var g = newGrade(saved, bookedDay);
@@ -98,19 +92,28 @@
     if (g.length > 2) return "학생";
     return g + ((g.charCodeAt(g.length - 1) - 44032) % 28 ? "이" : "");
   }
-  /* 학부모 안내 글 — 원장 확인 문안(2026-12-26). link = 상담 취소 주소, exam = 시험지 피드백 상담 */
+  /* 학부모 안내 글 — consult-text.js 의 글에 값을 넣는다. link = 상담 취소 주소, exam = 시험지 피드백 상담 */
   function guideText(rec, bookedDay, link, exam) {
-    var g = guide(rec, bookedDay), v = exam ? null : g.video, prepLines = exam ? ["이번 시험지를 가져와 주시기 바랍니다."] : g.prep;
-    return ["[다올105] " + givenName(rec.student_name) + " 상담 확정 안내", "",
-      "■ 상담 일시: " + g.when,
-      g.testMin ? g.testSubjects + " 레벨테스트 " + g.testMin + "분을 먼저 보기 때문에 " + g.arrive + "까지 와 주시기 바랍니다." : null, "",
-      "■ 오시는 곳: " + g.address, g.map, "학생과 학부모님이 함께 오셔야 상담할 수 있습니다."]
-      .concat(prepLines.length ? ["", "■ 준비물: " + prepLines[0]].concat(prepLines.slice(1)) : [])
-      .concat(v ? ["", v.must ? "■ 꼭 보고 오실 영상: " + v.title + ", " + v.part : "■ 미리 보시면 좋은 영상(선택): " + v.title, v.url] : [])
-      .concat(v && v.must ? ["상담 전에 학생과 함께 보고 오시기 바랍니다."] : [])
-      .concat(link ? ["", "■ 상담 취소하기: " + link, CANCEL_NOTE] : [])
-      .concat(["", "다올105학원 " + g.tel]).filter(function (x) { return x !== null; }).join("\n");
+    var g = guide(rec, bookedDay), v = exam ? null : g.video, S = TEXT.SMS;
+    var val = { "이름": givenName(rec.student_name), "상담일시": g.when, "도착시각": g.testMin ? g.arrive : "", "시험과목": g.testSubjects, "시험시간": g.testMin ? String(g.testMin) : "",
+      "주소": g.address, "지도": g.map, "준비물": (exam ? TEXT.PREP["시험지상담"] : g.prep).join("\n"),
+      "꼭볼영상": v && v.must ? v.title + (v.part ? ", " + v.part : "") : "", "선택영상": v && !v.must ? v.title : "", "영상주소": v ? v.url : "",
+      "취소주소": link || "", "취소부탁": link ? TEXT.CANCEL_NOTE : "", "전화": g.tel };
+    var tpl = S[newGrade(rec.grade, bookedDay)] || S["기본"], miss;
+    return tpl.replace(/\r/g, "").split("\n").map(function (line) {
+      var c = /^\[([가-힣]+)\]/.exec(line);
+      if (c && Object.prototype.hasOwnProperty.call(val, c[1])) { if (!val[c[1]]) return null; line = line.slice(c[0].length); }
+      miss = false;
+      line = line.replace(/\{([^{}]*)\}/g, function (all, k) { if (!Object.prototype.hasOwnProperty.call(val, k)) return all; if (!val[k]) miss = true; return val[k]; });
+      return miss ? null : line;
+    }).filter(function (x) { return x !== null; }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  /* 보내도 되는 글인가 — 긴 문자 2,000바이트(한글 2 · 영문 1), 알림톡 1,000자(값을 넣은 뒤). 채우지 못한 빈칸이 남아도 막는다 */
+  function checkText(text) {
+    var bytes = 0;
+    for (var i = 0; i < text.length; i++) bytes += text.charCodeAt(i) < 128 ? 1 : 2;
+    return { bytes: bytes, chars: text.length, lms: bytes <= 2000, talk: text.length <= 1000, blank: /[{}]|undefined|null|NaN/.test(text) || !text };
   }
   root.DaolConsultGuide = { GRADES: GRADES, HIGH: HIGH, newGrade: newGrade, gradeOptions: gradeOptions, schoolPick: schoolPick,
-    guide: guide, guideText: guideText, givenName: givenName, timeKo: timeKo, dayKo: dayKo, CANCEL_NOTE: CANCEL_NOTE, RECENT_FROM: RECENT_FROM };
+    guide: guide, guideText: guideText, checkText: checkText, givenName: givenName, timeKo: timeKo, dayKo: dayKo, CANCEL_NOTE: TEXT.CANCEL_NOTE, RECENT_FROM: RECENT_FROM };
 })(typeof window !== "undefined" ? window : globalThis);
