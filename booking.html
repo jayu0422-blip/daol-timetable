@@ -640,7 +640,7 @@ function drawPick(box, key, f){   // f 가 없으면 숨긴다
   box.append(lab, row);
   if(c.v !== SL.ETC) return;
   const i = document.createElement("input");
-  i.id = key + "Etc"; i.maxLength = 30; i.value = c.etc; i.placeholder = "학교 이름을 적어 주세요"; i.setAttribute("aria-label", f.label + " 이름 직접 쓰기");
+  i.id = key + "Etc"; i.maxLength = 30; i.value = c.etc; i.placeholder = "학교 이름"; i.setAttribute("aria-label", f.label + " 이름 직접 쓰기");
   i.addEventListener("input", () => { c.etc = i.value; updateBtn(); });
   i.addEventListener("change", () => {
     const hit = SL.match(c.etc, f.options, f.level);
