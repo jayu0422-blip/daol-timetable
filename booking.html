@@ -1085,7 +1085,7 @@ const KEY_READY = (async () => {
 /* 한 학생은 앞으로 남은 상담을 한 칸만 (2026-12-26 원장 「2개를 독점해버리면 다른사람들이 기회를 놓칠수있으니까」). 형제(번호 같고 이름 다름)는 묻지 않는다.
    이 휴대폰에서 신청한 예약의 열쇠를 이 휴대폰에만 둔다. 이름 · 번호는 적지 않고, 맞는지만 보는 네 글자 표시만 둔다.
    앞 예약이 있다고 말하는 것은 열쇠가 있는 휴대폰에서만 한다. 남의 이름 · 생년월일 · 번호를 넣어 보아도 예약이 있는지 알 수 없다 */
-let CHANGE = null;   // 비울 앞 예약 {list:[{t, when}], name, key}. 링크(#c=)로 열었으면 key 가 없다
+let CHANGE = null;   // 비울 앞 예약 {list:[{t, when}], name, key, all}. 링크(#c=)로 열었으면 key 가 없다. all = 지금 적은 학생의 남은 예약까지 다 보여 줌
 const mark = async (v, t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v + "|" + t)))].slice(0, 2).map(x => x.toString(16).padStart(2, "0")).join("");
 /* 같은 학생 = 이름이 같고, 생년월일이나 번호 가운데 하나가 같음 */
 const who1 = rec => rec.student_name.replace(/\s+/g, "") + "|" + (rec.birth || ""), who2 = rec => rec.student_name.replace(/\s+/g, "") + "|" + rec.phone;
@@ -1118,7 +1118,7 @@ function askPrev(d, key){   // d.other = 링크로 연 예약과 다른 학생�
     + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "")
     + (d.other ? '<button type="button" class="mbtn" id="dupBoth">따로 신청하기</button>' + go : go + `<a class="mbtn line" id="dupKeep" href="#m=${d.list[0].t}">지금 예약 그대로 두기</a>`);
   b.hidden = false; b.scrollIntoView({block:"center"}); b.focus({preventScroll:true});
-  $("dupChange").onclick = () => { CHANGE = {list:d.list, name:d.name, key}; close(); $("submit").click(); };
+  $("dupChange").onclick = () => { CHANGE = {list:d.list, name:d.name, today:d.today, all:!!d.all, key}; close(); $("submit").click(); };
   if($("dupBoth")) $("dupBoth").onclick = () => { CHANGE = null; close(); $("submit").click(); };
 }
 /* 새 예약이 저장된 뒤에만 앞 예약을 취소한다 — 새 시간을 못 잡았는데 앞 예약만 없어지는 일이 없게 */
@@ -1173,13 +1173,12 @@ async function saveBooking(){
   if(CHANGE && !CHANGE.key && CHANGE.name !== maskName(rec.student_name)){   // 링크의 예약과 다른 학생을 적었으면 그 예약을 놓기 전에 묻는다
     btn.textContent="상담 예약하기"; askPrev({...CHANGE, other:true}, key); return;
   }
-  if(CHANGE && !CHANGE.key){   // 링크로 열었어도 같은 학생의 다른 예약이 이 휴대폰에 더 있으면 함께 보여 주고 묻는다
-    const prev = await findPrev(rec), more = prev ? prev.list.filter(x => x.t !== CHANGE.list[0].t) : [];
-    if(more.length){ btn.textContent="상담 예약하기"; askPrev({...CHANGE, list:CHANGE.list.concat(more), today:CHANGE.today || prev.today}, key); return; }
-  }
-  if(!CHANGE){
-    const prev = await findPrev(rec);
-    if(prev){ btn.textContent="상담 예약하기"; askPrev(prev, key); return; }
+  if(!CHANGE || !CHANGE.all){   // 링크로 열었거나 다른 학생 예약을 고른 뒤에도, 지금 적은 학생의 남은 예약이 이 휴대폰에 더 있으면 함께 보여 주고 묻는다
+    const prev = await findPrev(rec), had = CHANGE ? CHANGE.list : [], more = prev ? prev.list.filter(x => !had.some(y => y.t === x.t)) : [];
+    if(more.length){
+      btn.textContent="상담 예약하기";
+      askPrev({list:had.concat(more), name:CHANGE && CHANGE.name !== prev.name ? CHANGE.name + ", " + prev.name : prev.name, today:prev.today || !!(CHANGE && CHANGE.today), all:true}, key); return;
+    }
   }
   try{
     /* 서버에 실제로 저장된 뒤에만 성공 화면을 보여준다.
