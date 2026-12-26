@@ -432,7 +432,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
 <script src="config.js?v=72ddcbd2"></script>
 <script src="schedule-cal.js?v=71dbc54d"></script>
 <script src="consult-slots.js?v=59c5bacf"></script>
-<script src="consult-guide.js?v=4b68c91b"></script>
+<script src="consult-guide.js?v=bf08d960"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
    시각은 consult-slots.js 한 곳에서만 정한다. 대시보드 월간 일정표와 같은 원본을 써야
@@ -481,6 +481,7 @@ const sb = {from(table){
     try{
       const r = await fetch(u, {...opt, cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined}), text = await r.text();
       let body = null; try{ body = text ? JSON.parse(text) : null; }catch(e){ if(r.ok) return {data: null, error: {message: "답을 읽지 못함"}}; }
+      if(r.status === 206) return {data: null, error: {message: "일부만 옴"}};   // 줄이 많아 잘려 왔으면 「못 읽음」
       return r.ok ? {data: body, error: null} : {data: null, error: body || {message: "HTTP " + r.status}};
     }catch(e){ return {data: null, error: {message: String(e)}}; }
   };
@@ -490,7 +491,7 @@ const sb = {from(table){
       const q = [["select", cols]];
       const read = {
         eq(k, v){ q.push([k, "eq." + v]); return read; }, gte(k, v){ q.push([k, "gte." + v]); return read; },
-        then: (yes, no) => send(url + "?" + new URLSearchParams(q), {headers}).then(yes, no)
+        then: (yes, no) => send(url + "?" + new URLSearchParams(q), {headers: {...headers, Prefer: "count=exact"}}).then(yes, no)
       };
       return read;
     }
@@ -1024,13 +1025,18 @@ const BOOKING_ID = (() => {
   const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
   return [h.slice(0,8), h.slice(8,12), h.slice(12,16), h.slice(16,20), h.slice(20)].join("-");
 })();
-/* 내 예약이 장부에 있나 — 있으면 저장된 일시 · 도착 시각, 없으면 false, 못 읽으면 null. 늦게 들어올 수 있어 한 번 더 본다 */
+const SENT = [];   // 이 화면에서 보낸 신청 — 장부에 들어간 것이 어느 것인지 가린다
+/* 내 예약이 장부에 있나 — 있으면 그때 보낸 신청 그대로, 없으면 false, 못 읽거나 못 가리면 null. 늦게 들어올 수 있어 한 번 더 본다.
+   내용을 바꿔 여러 번 보냈는데 어느 것이 들어갔는지 못 가리면(연락처 · 목표 학교는 장부에서 안 보인다) 확정 화면 대신 전화로 안내한다 */
 async function findMine(){
   for(let i = 0; i < 2; i++){
     if(i) await new Promise(r => setTimeout(r, 1500));
-    const {data, error} = await sb.from("booked_slots").select("id,slot_date,slot_time,arrive_time,subjects,level_test_min").eq("id", BOOKING_ID);
+    const {data, error} = await sb.from("booked_slots").select("slot_date,slot_time,student_name,school,grade,subjects").eq("id", BOOKING_ID);
     if(error || !Array.isArray(data)) return null;
-    if(data.length){ const {id, ...saved} = data[0]; return saved; }
+    if(data.length){
+      const same = SENT.filter(r => Object.keys(data[0]).every(k => r[k] === data[0][k]));
+      return same.length && same.every(r => Object.keys(r).every(k => k === "signature" || r[k] === same[0][k])) ? same[0] : null;
+    }
   }
   return false;
 }
@@ -1063,6 +1069,7 @@ async function saveBooking(){
       picked.date=null; picked.time=null; btn.textContent="상담 예약하기";
       buildDays(); renderConfirm(); updateBtn(); return;
     }
+    SENT.push({...rec});
     const {error}=await sb.from("bookings").insert(rec);
     if(error){
       /* 같은 시간대를 동시에 눌렀을 때 DB 유니크 제약(23505)이 걸린다.

@@ -62,10 +62,10 @@
     if (!g) return [];
     return ["전 과목이 나온 성적표를 모두 뽑아 오시기 바랍니다.", "한 과목 성적이 오를 수 있는지는 다른 과목 성적과 함께 봐야 알 수 있습니다."];
   }
-  function video(saved, bookedDay, slotDay, high) {
+  function video(saved, bookedDay, high) {
     var g = newGrade(saved, bookedDay);
     if (g === "초6" || /^중[123]$/.test(g)) return CHOICE;
-    if (g === "고1" && !high1Tested(saved, bookedDay, slotDay) && Object.prototype.hasOwnProperty.call(SCHOOL_VIDEO, high)) return SCHOOL_VIDEO[high];
+    if (g === "고1" && Object.prototype.hasOwnProperty.call(SCHOOL_VIDEO, high)) return SCHOOL_VIDEO[high];
     return null;
   }
   /* "15:30" → "오후 3시 30분" */
@@ -85,7 +85,7 @@
       when: dayKo(rec.slot_date) + " " + timeKo(rec.slot_time),
       arrive: min > 0 ? timeKo(rec.arrive_time) : timeKo(rec.slot_time),
       testMin: min, testSubjects: min > 0 ? String(rec.subjects || "").split(",").join(" · ") : "",
-      prep: prep(g, bookedDay, rec.slot_date), video: video(g, bookedDay, rec.slot_date, high),
+      prep: prep(g, bookedDay, rec.slot_date), video: video(g, bookedDay, high),
       address: ADDRESS, map: MAP, tel: TEL
     };
   }
