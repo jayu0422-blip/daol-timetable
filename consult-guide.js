@@ -1,0 +1,94 @@
+/* ===== 상담 확정 안내 — 단 하나의 원본 (2026-12-26 원장 지시) =====
+ * 완료 화면(booking.html)과 학부모 안내 글이 준비물 · 영상 · 도착 시각을 모두 여기서 가져간다.
+ *
+ * 학년 읽는 법: 저장되는 값은 「신청한 날 다니는 학년」(초6 · 중1 … N수, SYSTEM 이 읽는 값 그대로)이다.
+ *   12월 ~ 2월에 신청하면 원장 말씀의 학년(새 학년, 3월 기준)은 한 학년 위다 — 지금 중3 = 고1.
+ * 고1 준비물: 1학기 중간고사가 끝난 5월 10일 상담부터는 가내신 대신 최근 시험 점수(RECENT_FROM).
+ */
+(function (root) {
+  "use strict";
+  var GRADES = ["초6", "중1", "중2", "중3", "고1", "고2", "고3", "N수"];
+  var HIGH = ["하남고", "미사고", "미사강변고", "풍산고", "청아고"];
+  var RECENT_FROM = "05-10";
+  var ADDRESS = "하남시 미사강변대로226번안길 35 청담프라자 4층", MAP = "https://naver.me/FDn7cSGg", TEL = "031-699-8111";
+  /* 원장 2026-12-26 — 취소는 하루 전까지 부탁드린다. 완료 화면 · 취소 화면 · 안내 글이 모두 이 문장을 쓴다 */
+  var CANCEL_NOTE = "상담할 수 있는 시간이 한정되어 있습니다. 당일에 취소하시면 그 시간을 원했던 다른 학생이 상담을 받지 못하니, 취소와 시간 변경은 하루 전까지 부탁드립니다.";
+  var CHOICE = { title: "고교 선택 설명회", url: "https://youtu.be/yZVOCfBNM7U", must: true, part: "처음부터 1시간까지" };
+  /* 미사고는 공개한 설명회 영상이 없다(2026-12-20) — 넣지 않는다 */
+  var SCHOOL_VIDEO = {
+    "하남고": { title: "하남고 예비 고1 설명회", url: "https://youtu.be/f-leQMGaEJE", must: false },
+    "미사강변고": { title: "미사강변고 예비 고1 설명회", url: "https://youtu.be/K6SE77UslT0", must: false },
+    "풍산고": { title: "청아고 · 풍산고 예비 고1 설명회", url: "https://youtu.be/MAfrlufKJq0", must: false },
+    "청아고": { title: "청아고 · 풍산고 예비 고1 설명회", url: "https://youtu.be/MAfrlufKJq0", must: false }
+  };
+
+  /* 신청한 날(YYYY-MM-DD)이 12 · 1 · 2월이면 새 학년으로 읽는 때 */
+  function isTurn(day) { var m = +String(day).slice(5, 7); return m === 12 || m === 1 || m === 2; }
+  /* 저장된 학년 + 신청한 날 → 새 학년. 지금 고3 은 「졸업」 */
+  function newGrade(saved, day) {
+    var i = GRADES.indexOf(saved);
+    if (i < 0) return "";
+    if (!isTurn(day) || saved === "N수") return saved;
+    return saved === "고3" ? "졸업" : GRADES[i + 1];
+  }
+  /* 신청 화면 학년 칸 — value = 저장값, label = 보이는 글 */
+  function gradeOptions(day) {
+    return GRADES.map(function (g) {
+      var n = newGrade(g, day);
+      return { value: g, label: n === g ? g : n === "졸업" ? "고3 졸업 예정" : n + " (지금 " + g + ")" };
+    });
+  }
+  /* 학교 고르기 칸을 어떻게 쓰나 — "now": 다니는 고등학교, "next": 갈 고등학교(예비 고1), "": 직접 쓰기 */
+  function schoolPick(saved, day) {
+    if (saved === "중3" && isTurn(day)) return "next";
+    return /^고[123]$/.test(saved) ? "now" : "";
+  }
+  /* 지금 고1 이 1학기 중간고사를 본 뒤인가 — 신청한 해의 5월 10일부터(11월에 신청한 12 · 1월 상담도 포함). 예비 고1(지금 중3)은 늘 아니다 */
+  function high1Tested(saved, bookedDay, slotDay) {
+    return saved === "고1" && String(slotDay) >= String(bookedDay).slice(0, 4) + "-" + RECENT_FROM;
+  }
+  function prep(saved, bookedDay, slotDay) {
+    var g = newGrade(saved, bookedDay);
+    var recent = "가장 최근에 본 시험의 과목별 점수를 기억해 오시면 됩니다.";
+    if (g === "초6" || g === "중1") {
+      var when = g === "초6" || String(slotDay).slice(5, 7) === "12" ? "내년 " : isTurn(slotDay) ? "올해 " : "";
+      return ["없습니다. 아직 중학교 시험을 보지 않아 " + when + "중1 과정을 기준으로 상담합니다."];
+    }
+    if (g === "중2") return [recent];
+    if (g === "중3") return [recent, "가내신을 알고 계시면 가내신 점수도 확인해 오시기 바랍니다."];
+    if (g === "고1") return high1Tested(saved, bookedDay, slotDay)
+      ? ["가장 최근에 본 전 과목 시험 점수를 확인해 오시기 바랍니다."]
+      : ["중3 가내신 점수를 확인해 오시기 바랍니다."];
+    if (!g) return [];
+    return ["전 과목이 나온 성적표를 모두 뽑아 오시기 바랍니다.", "한 과목 성적이 오를 수 있는지는 다른 과목 성적과 함께 봐야 알 수 있습니다."];
+  }
+  function video(saved, bookedDay, slotDay, high) {
+    var g = newGrade(saved, bookedDay);
+    if (g === "초6" || /^중[123]$/.test(g)) return CHOICE;
+    if (g === "고1" && !high1Tested(saved, bookedDay, slotDay) && Object.prototype.hasOwnProperty.call(SCHOOL_VIDEO, high)) return SCHOOL_VIDEO[high];
+    return null;
+  }
+  /* "15:30" → "오후 3시 30분" */
+  function timeKo(t) {
+    var p = String(t).split(":"), h = +p[0], m = +p[1];
+    return (h < 12 ? "오전 " : "오후 ") + (h % 12 || 12) + "시" + (m ? " " + m + "분" : "");
+  }
+  function dayKo(day) {
+    var p = String(day).split("-").map(Number);
+    return p[1] + "월 " + p[2] + "일(" + "일월화수목금토".charAt(new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()) + ")";
+  }
+  /* 예약 한 줄(rec: 저장한 값 그대로) + 신청한 날 → 완료 화면 · 안내 글이 쓰는 내용. 도착 시각은 저장된 arrive_time 만 쓴다 */
+  function guide(rec, bookedDay) {
+    var min = +rec.level_test_min || 0, g = rec.grade, pick = schoolPick(g, bookedDay);
+    var high = pick === "next" ? rec.target_school : pick === "now" ? rec.school : "";
+    return {
+      when: dayKo(rec.slot_date) + " " + timeKo(rec.slot_time),
+      arrive: min > 0 ? timeKo(rec.arrive_time) : timeKo(rec.slot_time),
+      testMin: min, testSubjects: min > 0 ? String(rec.subjects || "").split(",").join(" · ") : "",
+      prep: prep(g, bookedDay, rec.slot_date), video: video(g, bookedDay, rec.slot_date, high),
+      address: ADDRESS, map: MAP, tel: TEL
+    };
+  }
+  root.DaolConsultGuide = { GRADES: GRADES, HIGH: HIGH, newGrade: newGrade, gradeOptions: gradeOptions, schoolPick: schoolPick,
+    guide: guide, timeKo: timeKo, dayKo: dayKo, CANCEL_NOTE: CANCEL_NOTE, RECENT_FROM: RECENT_FROM };
+})(typeof window !== "undefined" ? window : globalThis);
