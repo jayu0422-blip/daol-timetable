@@ -1088,6 +1088,7 @@ let CHANGE = null, DUP_OK = "";   // 바꿀 앞 예약 {t, when} · 「따로 �
 const mark = async (v, t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v + "|" + t)))].slice(0, 2).map(x => x.toString(16).padStart(2, "0")).join("");
 const who1 = rec => rec.student_name.replace(/\s+/g, "") + "|" + (rec.birth || "");
 function mineList(){ try{ const a = JSON.parse(localStorage.getItem("daol_bk_mine") || "[]"); return Array.isArray(a) ? a.filter(x => x && /^[A-Za-z0-9]{24}$/.test(x.t) && x.d >= todayKey()) : []; }catch(e){ return []; } }
+try{ if(localStorage.getItem("daol_bk_mine")) localStorage.setItem("daol_bk_mine", JSON.stringify(mineList())); }catch(e){}   // 지난 상담의 열쇠는 화면을 열 때 지운다
 async function keepMine(rec){
   if(!TOKEN) return;
   try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(rec.phone, TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a.slice(-5))); }catch(e){}
@@ -1225,7 +1226,8 @@ function showManage(d, step){
   const again = '<a class="mbtn" href="booking.html">다른 시간으로 다시 신청하기</a>', tel = '<a href="tel:0316998111">031-699-8111</a>';
   const page = (k, h, body) => { $("app").innerHTML = `<div class="done"><div class="hero"><div class="k">${esc(k)}</div><h1>${h}</h1></div><div class="card manage">${body}</div></div>`; scrollTo(0, 0); };
   const who = d && d.name ? d.name + " 학생" : "상담 취소", when = d && d.when ? `<p class="mwhen">${esc(d.when)}</p>` : "";
-  if(!d) return page("상담 취소", "예약을 불러오지 못했습니다", `<p>잠시 뒤 다시 눌러 주시기 바랍니다. 계속 안 되면 ${tel}로 전화 주시기 바랍니다.</p><button class="mbtn" id="mRetry">다시 불러오기</button>`), $("mRetry").onclick = openManage;
+  if(!d) return page("상담 취소", "예약을 불러오지 못했습니다", `<p>잠시 뒤 다시 눌러 주시기 바랍니다. 계속 안 되면 ${tel}로 전화 주시기 바랍니다.</p><button class="mbtn" id="mRetry">다시 불러오기</button>`
+    + (CHANGING ? '<a class="mbtn line" href="booking.html">새로 신청하기</a><p>새로 신청하시면 앞 예약은 그대로 남습니다.</p>' : "")), $("mRetry").onclick = CHANGING ? () => location.reload() : openManage;
   if(d.st === "canceled") return page(who, "상담이 취소되었습니다", when + again);
   if(d.st === "past") return page(who, "지난 상담입니다", when + `<p>상담 시각이 지나 취소할 수 없습니다. 문의하실 내용은 ${tel}로 전화 주시기 바랍니다.</p>` + again);
   if(d.st !== "ok") return page("상담 취소", "예약을 찾지 못했습니다", `<p>주소가 끝까지 복사됐는지 확인해 주시기 바랍니다. 안 되면 ${tel}로 전화 주시기 바랍니다.</p>` + again);
@@ -1242,7 +1244,10 @@ function showManage(d, step){
   };
 }
 async function openChange(){   // 지금 예약을 위에 보여 주고 신청서를 연다. 앞 예약은 새 시간이 저장된 뒤에 취소된다
-  let d; try{ d = await manageCall("manage"); }catch(e){ return showManage(null); }
+  $("app").hidden = true;
+  let d = null; try{ d = await Promise.race([manageCall("manage"), new Promise(r => setTimeout(r, 5000, null))]); }catch(e){}
+  $("app").hidden = false;
+  if(!d) return showManage(null);
   if(d.st !== "ok") return showManage(d);
   CHANGE = {t:MANAGE[1], ...d};
   document.querySelector("#app .hero h1").textContent = "바꾸실 시간을 선택해 주시기 바랍니다";
