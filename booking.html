@@ -1092,7 +1092,10 @@ async function keepMine(rec){
   if(!TOKEN) return;
   try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(rec.phone, TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a.slice(-5))); }catch(e){}
 }
-async function findPrev(rec){   // 살아 있는 앞 예약 하나. 못 읽으면 없다고 보고 신청을 막지 않는다
+/* 워커가 이름을 가리는 방법(parent.js maskName)과 같다 */
+const maskName = n => { const s = [...n]; return s.length < 2 ? "" : s.length === 2 ? s[0] + "*" : s[0] + "*".repeat(s.length - 2) + s[s.length - 1]; };
+const findPrev = rec => Promise.race([findPrevIn(rec), new Promise(r => setTimeout(r, 5000, null))]);   // 5초 안에 확인 못 하면 신청을 계속한다
+async function findPrevIn(rec){   // 살아 있는 앞 예약 하나. 못 읽으면 없다고 보고 신청을 막지 않는다
   try{
     const same = [], phone = [];   // 같은 학생(이름 + 생년월일)이 먼저, 번호만 같은 예약(형제일 수 있음)은 그다음
     for(const x of mineList().reverse()){
@@ -1101,19 +1104,22 @@ async function findPrev(rec){   // 살아 있는 앞 예약 하나. 못 읽으�
     }
     for(const x of same.concat(phone)){
       const d = await manageCall("manage", x.t).catch(() => null);
-      if(d && d.st === "ok") return {t:x.t, ...d};
+      if(d && d.st === "ok") return {t:x.t, ...d, other: !same.includes(x)};
     }
   }catch(e){}
   return null;
 }
 function askPrev(d, key){
   const b = $("dupBox"), close = () => { b.hidden = true; b.innerHTML = ""; };
-  b.innerHTML = `<h2>이미 ${esc(d.when)} 상담 예약이 있습니다. 시간을 바꿀까요?</h2><p>${esc(d.name)} 학생 예약입니다. 시간을 바꾸시면 지금 고르신 시간으로 새로 예약하고 앞 예약은 취소합니다.</p>`
+  const go = `<button type="button" class="mbtn${d.other ? " line" : ""}" id="dupChange">${d.other ? esc(d.name) + " 학생 예약을 취소하고 " : ""}시간 바꾸기</button>`,
+    both = `<button type="button" class="mbtn${d.other ? "" : " line"}" id="dupBoth">따로 하나 더 신청하기</button>`;
+  b.innerHTML = `<h2>이미 ${esc(d.when)} 상담 예약이 있습니다. 시간을 바꾸시겠습니까?</h2><p>${esc(d.name)} 학생 예약입니다. `
+    + (d.other ? "지금 적으신 학생과 다르면 「따로 하나 더 신청하기」를 눌러 주시기 바랍니다.</p>" : "시간을 바꾸시면 지금 고르신 시간으로 새로 예약하고 앞 예약은 취소합니다.</p>")
     + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "")
-    + '<button type="button" class="mbtn" id="dupChange">시간 바꾸기</button><button type="button" class="mbtn line" id="dupBoth">따로 하나 더 신청하기</button>';
+    + (d.other ? both + go : go + both);
   b.hidden = false; b.scrollIntoView({block:"center"}); b.focus({preventScroll:true});
-  $("dupChange").onclick = () => { CHANGE = {t:d.t, when:d.when, key}; close(); $("submit").click(); };
-  $("dupBoth").onclick = () => { DUP_OK = key; close(); $("submit").click(); };
+  $("dupChange").onclick = () => { CHANGE = {t:d.t, when:d.when, name:d.name, key}; close(); $("submit").click(); };
+  $("dupBoth").onclick = () => { CHANGE = null; DUP_OK = key; close(); $("submit").click(); };
 }
 /* 새 예약이 저장된 뒤에만 앞 예약을 취소한다 — 새 시간을 못 잡았는데 앞 예약만 없어지는 일이 없게 */
 async function dropPrev(){
@@ -1121,7 +1127,7 @@ async function dropPrev(){
   let st = "";
   for(const wait of [0, 1500, 5000]){
     if(wait) await new Promise(r => setTimeout(r, wait));
-    try{ st = (await manageCall("cancel", c.t)).st; break; }catch(e){}
+    try{ st = (await manageCall("cancel", c.t, TOKEN)).st; break; }catch(e){}
   }
   const el = $("oldBk"); if(!el) return;
   el.innerHTML = st === "canceled" ? `${esc(c.when)} 상담은 취소되었습니다.` : st === "past" ? `${esc(c.when)} 상담은 시각이 지났습니다.`
@@ -1161,6 +1167,9 @@ async function saveBooking(){
     signature:$("sig").toDataURL("image/png") };
   const key = who1(rec) + "|" + rec.phone;
   if(CHANGE && CHANGE.key && CHANGE.key !== key) CHANGE = null;   // 고른 뒤 다른 학생으로 고쳐 적었으면 다시 묻는다
+  if(CHANGE && !CHANGE.key && CHANGE.name !== maskName(rec.student_name)){   // 링크의 예약과 다른 학생을 적었으면 그 예약을 놓기 전에 묻는다
+    btn.textContent="상담 예약하기"; askPrev({...CHANGE, other:true}, key); return;
+  }
   if(!CHANGE && DUP_OK !== key){
     const prev = await findPrev(rec);
     if(prev){ btn.textContent="상담 예약하기"; askPrev(prev, key); return; }
@@ -1206,8 +1215,8 @@ async function saveBooking(){
 /* 상담 취소 화면 — booking.html#m=<열쇠>, 시간 바꾸기 — #c=<열쇠>. 열쇠는 # 뒤라 서버 · 링크 미리보기에 가지 않는다. 열기만 해서는 취소되지 않고 단추를 눌러야 취소된다 */
 const MANAGE = /^#[mc]=(.*)$/.exec(location.hash), CHANGING = location.hash[1] === "c";
 addEventListener("hashchange", () => location.reload());
-async function manageCall(what, t = MANAGE[1]){
-  const r = await fetch(MANAGE_API + what, {method:"POST", headers:{"content-type":"text/plain;charset=UTF-8"}, body: JSON.stringify({t}), cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
+async function manageCall(what, t = MANAGE[1], n){
+  const r = await fetch(MANAGE_API + what, {method:"POST", keepalive:true, headers:{"content-type":"text/plain;charset=UTF-8"}, body: JSON.stringify({t, n}), cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
   const j = await r.json();
   if(!j || !j.ok) throw new Error("manage");
   return j;
@@ -1235,8 +1244,8 @@ function showManage(d, step){
 async function openChange(){   // 지금 예약을 위에 보여 주고 신청서를 연다. 앞 예약은 새 시간이 저장된 뒤에 취소된다
   let d; try{ d = await manageCall("manage"); }catch(e){ return showManage(null); }
   if(d.st !== "ok") return showManage(d);
-  CHANGE = {t:MANAGE[1], when:d.when};
-  document.querySelector("#app .hero h1").textContent = "바꾸실 시간을 골라 주세요";
+  CHANGE = {t:MANAGE[1], ...d};
+  document.querySelector("#app .hero h1").textContent = "바꾸실 시간을 선택해 주시기 바랍니다";
   const n = document.createElement("div"); n.className = "card manage";
   n.innerHTML = `<p>${esc(d.name)} 학생의 지금 예약</p><p class="mwhen">${esc(d.when)}</p>` + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "") + "<p>아래에서 새 시간을 예약하시면 지금 예약은 취소됩니다. 예약을 마치기 전에는 지금 예약이 그대로 있습니다.</p>";
   $("vidCard").replaceWith(n);
