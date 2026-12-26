@@ -254,6 +254,7 @@
     }
   }
   async function bookCancel(id) {
+    if (!staffOK && staffKey()) await probe();   // 열어 둔 화면에서 그사이 장부가 잠겼을 수 있다 — 직원 열쇠 길이 생겼으면 그 길로
     if (staffOK) {   // 이름을 보는 열쇠와 같은 열쇠로만 취소된다
       const { data, error } = await sb.rpc("staff_cancel_booking", { p_key: staffKey(), p_id: id });
       if (error) throw error;
@@ -263,7 +264,7 @@
     }
     if (namesHidden || !id) throw new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
     const { error } = await sb.from("bookings").update({ canceled: true }).eq("id", id);
-    if (error) throw error;
+    if (error) throw error.code === "42501" ? new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.") : error;   // 권한이 닫혔음
     /* 공개 키 수정은 오류 없이 0줄로 끝날 수 있다(읽기 정책이 없어서) — 정말 빠졌는지 다시 본다 */
     const { data: still, error: e2 } = await sb.from(VIEW).select("slot_date").eq("id", id).limit(1);
     if (e2 || (still && still.length)) throw new Error("취소가 저장되지 않았습니다. 위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
