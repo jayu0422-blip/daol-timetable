@@ -89,6 +89,26 @@
       address: ADDRESS, map: MAP, tel: TEL
     };
   }
+  /* 안내 글에 쓰는 이름 — 성을 뺀 이름(도윤이 · 하나). 한글 이름 꼴이 아니면 「학생」(이름 칸에 적은 글이 학원 번호로 나가지 않게) */
+  function givenName(full) {
+    var n = String(full || "").replace(/\s/g, "");
+    if (!/^[가-힣]{2,5}$/.test(n)) return "학생";
+    var g = n.slice(n.length > 2 && /^(남궁|황보|제갈|사공|선우|독고|서문|동방)/.test(n) ? 2 : 1);
+    return g + ((g.charCodeAt(g.length - 1) - 44032) % 28 ? "이" : "");
+  }
+  /* 학부모 안내 글 — 원장 확인 문안(2026-12-26). link = 상담 취소 주소, exam = 시험지 피드백 상담 */
+  function guideText(rec, bookedDay, link, exam) {
+    var g = guide(rec, bookedDay), v = exam ? null : g.video, prepLines = exam ? ["이번 시험지를 가져와 주시기 바랍니다."] : g.prep;
+    return ["[다올105] " + givenName(rec.student_name) + " 상담 확정 안내", "",
+      "■ 상담 일시: " + g.when,
+      g.testMin ? g.testSubjects + " 레벨테스트 " + g.testMin + "분을 먼저 보기 때문에 " + g.arrive + "까지 와 주시기 바랍니다." : null, "",
+      "■ 오시는 곳: " + g.address, g.map, "학생과 학부모님이 함께 오셔야 상담할 수 있습니다."]
+      .concat(prepLines.length ? ["", "■ 준비물: " + prepLines[0]].concat(prepLines.slice(1)) : [])
+      .concat(v ? ["", v.must ? "■ 꼭 보고 오실 영상: " + v.title + ", " + v.part : "■ 미리 보시면 좋은 영상(선택): " + v.title, v.url] : [])
+      .concat(v && v.must ? ["상담 전에 학생과 함께 보고 오시기 바랍니다."] : [])
+      .concat(link ? ["", "■ 상담 취소하기: " + link, CANCEL_NOTE] : [])
+      .concat(["", "다올105학원 " + g.tel]).filter(function (x) { return x !== null; }).join("\n");
+  }
   root.DaolConsultGuide = { GRADES: GRADES, HIGH: HIGH, newGrade: newGrade, gradeOptions: gradeOptions, schoolPick: schoolPick,
-    guide: guide, timeKo: timeKo, dayKo: dayKo, CANCEL_NOTE: CANCEL_NOTE, RECENT_FROM: RECENT_FROM };
+    guide: guide, guideText: guideText, givenName: givenName, timeKo: timeKo, dayKo: dayKo, CANCEL_NOTE: CANCEL_NOTE, RECENT_FROM: RECENT_FROM };
 })(typeof window !== "undefined" ? window : globalThis);

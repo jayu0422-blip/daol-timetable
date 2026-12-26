@@ -276,6 +276,9 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
 [hidden]{display:none!important}
 /* 완료 화면 */
 .done{max-width:600px;margin:0 auto}
+.manage p{margin:0 0 16px}.manage .mwhen{font-size:20px;font-weight:700}
+.mbtn{display:block;box-sizing:border-box;width:100%;min-height:52px;margin:0 0 12px;padding:14px;border:1px solid var(--navy);background:var(--navy);color:var(--site-w);font:inherit;font-size:16px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+.mbtn.line{background:var(--site-w);color:var(--navy)}.mbtn:disabled{opacity:.6}
 .done .hero{border-bottom:0;padding-bottom:12px}
 .done .hero h1{font-size:clamp(24px,3.4vw,32px);margin-bottom:0}
 .done dl{margin:0}
@@ -432,7 +435,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
 <script src="config.js?v=72ddcbd2"></script>
 <script src="schedule-cal.js?v=71dbc54d"></script>
 <script src="consult-slots.js?v=59c5bacf"></script>
-<script src="consult-guide.js?v=bf08d960"></script>
+<script src="consult-guide.js?v=f8d568e3"></script>
 <script>
 /* ===== 원장 상담 가용 규칙 =====
    시각은 consult-slots.js 한 곳에서만 정한다. 대시보드 월간 일정표와 같은 원본을 써야
@@ -508,6 +511,7 @@ let BUSY = [];        // 원장 직보·행사 + 다른 입구 예약 [{date,sta
 
 /* 신청이 저장되면 원장·인포 두 폰에 바로 문자(받는 번호는 워커 코드에 고정). 실패해도 접수는 그대로다. */
 const NOTIFY_API = "https://daol105-booking-notify.daol105.workers.dev/notify";
+const MANAGE_API = NOTIFY_API.replace("/notify", "/");   // + manage(보기) · cancel(취소)
 const VISIT_API = "https://daol105-booking-notify.daol105.workers.dev/visit";
 
 /* 유입 꼬리표(입구 집계 · 전환율) — ?from=naver_place(다올105 플레이스 예약) · naver_daechi(대치더올 플레이스) 등.
@@ -987,16 +991,18 @@ async function slotStillOpen(d, t, subjects){
   if(d === todayKey() && closedWhy(t, subjects)) return "closed";   // 고른 과목 그대로 2시간 · 레벨테스트 도착을 다시 본다
   return slotsFor(d, true).includes(t) && !isTaken(d, t) ? "open" : "closed";
 }
-/* 저장 성공 직후 두 폰 알림 — 기다리지 않는다(keepalive 로 화면이 바뀌어도 끝까지 간다). */
-function notifyPhones(rec){
+/* 저장 성공 직후 두 폰 알림 + 학부모 안내 글 — 기다리지 않는다(keepalive 로 화면이 바뀌어도 끝까지 간다).
+   연결이 끊기거나 서버 오류면 두 번 더 부른다. 워커가 예약마다 한 번만 보내게 잠그므로 두 통이 되지 않는다. */
+async function notifyPhones(rec){
   if(!NOTIFY_API) return;
-  try{
+  const body = JSON.stringify({date:rec.slot_date, time:rec.slot_time, arrive:rec.arrive_time, name:rec.student_name,
+    grade:rec.grade, phone:rec.phone, subjects:rec.subjects, test_min:rec.level_test_min, mode: EXAM ? "exam" : "", from: FROM,
+    t: TOKEN, high: rec.target_school});
+  for(const wait of [0, 4000, 15000]){
+    if(wait) await new Promise(r => setTimeout(r, wait));
     /* text/plain = 사전 확인(preflight) 없는 단순 요청 — keepalive 와 같이 써도 모든 브라우저에서 나간다. 워커가 JSON 으로 읽는다. */
-    fetch(NOTIFY_API, {method:"POST", keepalive:true, headers:{"content-type":"text/plain;charset=UTF-8"},
-      body: JSON.stringify({date:rec.slot_date, time:rec.slot_time, arrive:rec.arrive_time, name:rec.student_name,
-        grade:rec.grade, phone:rec.phone, subjects:rec.subjects, test_min:rec.level_test_min, mode: EXAM ? "exam" : "", from: FROM})
-    }).catch(()=>{});
-  }catch(e){}
+    try{ if((await fetch(NOTIFY_API, {method:"POST", keepalive:true, headers:{"content-type":"text/plain;charset=UTF-8"}, body})).status < 500) return; }catch(e){}
+  }
 }
 
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1011,7 +1017,8 @@ function doneHTML(rec){
     + row("오시는 곳", `${g.address}<br><a href="${g.map}" target="_blank" rel="noopener">지도 보기</a><br>학생과 학부모님이 함께 오셔야 상담할 수 있습니다.`)
     + row("준비물", EXAM ? "이번 시험지를 가져와 주시기 바랍니다." : g.prep.join("<br>"))
     + (v && !EXAM ? row(v.must ? "꼭 보고 오실 영상" : "미리 보시면 좋은 영상 (선택)", `<a href="${v.url}" target="_blank" rel="noopener">${v.title}</a>${v.part ? "<br>" + v.part + " 학생과 함께 보고 오시기 바랍니다." : ""}`) : "")
-    + row("상담 취소 · 시간 변경", `<a href="tel:${g.tel.replace(/-/g,"")}">${g.tel}</a><br>${CG.CANCEL_NOTE}`)
+    + (TOKEN ? row("상담 취소", `<a href="#m=${TOKEN}">상담 취소하기</a><br>${CG.CANCEL_NOTE}`)
+      : row("상담 취소 · 시간 변경", `<a href="tel:${g.tel.replace(/-/g,"")}">${g.tel}</a><br>${CG.CANCEL_NOTE}`))
     + `</dl></div></div>`;
 }
 $("submit").addEventListener("click",async()=>{
@@ -1019,11 +1026,18 @@ $("submit").addEventListener("click",async()=>{
   SAVING = true;
   try{ await saveBooking(); }finally{ SAVING = false; if($("submit")) updateBtn(); }
 });
-/* 예약 번호 — 이 화면에서 한 번 만들어 같은 신청에는 늘 같은 번호를 쓴다(다시 눌러도 두 건이 되지 않는다) */
-const BOOKING_ID = (() => {
-  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
-  const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
-  return [h.slice(0,8), h.slice(8,12), h.slice(12,16), h.slice(16,20), h.slice(20)].join("-");
+/* 예약 열쇠 — 이 화면에서 한 번 만들고, 예약 번호는 열쇠에서 뽑는다(sha256). 열쇠를 가진 사람만 상담 취소 링크로 자기 예약을 열 수 있다.
+   같은 신청에는 늘 같은 번호를 써서 다시 눌러도 두 건이 되지 않는다. 열쇠를 못 만드는 브라우저면 번호만 만들고 취소는 전화로 안내한다 */
+let TOKEN = "", BOOKING_ID = "";
+const KEY_READY = (async () => {
+  const uuid = b => { b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+    const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+    return [h.slice(0,8), h.slice(8,12), h.slice(12,16), h.slice(16,20), h.slice(20)].join("-"); };
+  const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let t = "";
+  while(t.length < 24) for(const x of crypto.getRandomValues(new Uint8Array(32))) if(x < 248 && t.length < 24) t += AZ[x % 62];
+  try{ BOOKING_ID = uuid(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 16)); TOKEN = t; }
+  catch(e){ BOOKING_ID = uuid(crypto.getRandomValues(new Uint8Array(16))); }
 })();
 const SENT = [];   // 이 화면에서 보낸 신청 — 장부에 들어간 것이 어느 것인지 가린다
 /* 내 예약이 장부에 있나 — 있으면 그때 보낸 신청 그대로, 없으면 false, 못 읽거나 못 가리면 null. 늦게 들어올 수 있어 한 번 더 본다.
@@ -1042,6 +1056,7 @@ async function findMine(){
 }
 async function saveBooking(){
   const btn=$("submit"); btn.disabled=true; btn.textContent="예약 중…";
+  await KEY_READY;
   const rec={ id:BOOKING_ID, slot_date:picked.date, slot_time:picked.time, arrive_time:arriveTime(),
     student_name:$("name").value.trim(), phone:$("phone").value.replace(/\D/g,""),
     school:schoolVal(), grade:$("grade").value,
@@ -1088,7 +1103,41 @@ async function saveBooking(){
   }
 }
 
-if (!(EXAM && EXAM_CLOSED)) { loadSchedule(); track("view"); }   // 마감 화면에서는 예약 달력을 만들지 않는다
+/* 상담 취소 화면 — booking.html#m=<열쇠>. 열쇠는 # 뒤라 서버 · 링크 미리보기에 가지 않는다. 열기만 해서는 취소되지 않고 단추를 눌러야 취소된다 */
+const MANAGE = /^#m=(.*)$/.exec(location.hash);
+addEventListener("hashchange", () => location.reload());
+async function manageCall(what){
+  const r = await fetch(MANAGE_API + what, {method:"POST", headers:{"content-type":"text/plain;charset=UTF-8"}, body: JSON.stringify({t: MANAGE[1]}), cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
+  const j = await r.json();
+  if(!j || !j.ok) throw new Error("manage");
+  return j;
+}
+function showManage(d, step){
+  const again = '<a class="mbtn" href="booking.html">다른 시간으로 다시 신청하기</a>', tel = '<a href="tel:0316998111">031-699-8111</a>';
+  const page = (k, h, body) => { $("app").innerHTML = `<div class="done"><div class="hero"><div class="k">${esc(k)}</div><h1>${h}</h1></div><div class="card manage">${body}</div></div>`; scrollTo(0, 0); };
+  const who = d && d.name ? d.name + " 학생" : "상담 취소", when = d && d.when ? `<p class="mwhen">${esc(d.when)}</p>` : "";
+  if(!d) return page("상담 취소", "예약을 불러오지 못했습니다", `<p>잠시 뒤 다시 눌러 주시기 바랍니다. 계속 안 되면 ${tel}로 전화 주시기 바랍니다.</p><button class="mbtn" id="mRetry">다시 불러오기</button>`), $("mRetry").onclick = openManage;
+  if(d.st === "canceled") return page(who, "상담이 취소되었습니다", when + again);
+  if(d.st === "past") return page(who, "지난 상담입니다", when + `<p>상담 시각이 지나 취소할 수 없습니다. 문의하실 내용은 ${tel}로 전화 주시기 바랍니다.</p>` + again);
+  if(d.st !== "ok") return page("상담 취소", "예약을 찾지 못했습니다", `<p>주소가 끝까지 복사됐는지 확인해 주시기 바랍니다. 안 되면 ${tel}로 전화 주시기 바랍니다.</p>` + again);
+  const sure = d.today && step !== "sure";   // 오늘 상담이면 부탁 말씀을 먼저 보이고 한 번 더 확인한다
+  page(who, step === "sure" ? "오늘 상담을 취소하시겠습니까?" : "예약하신 상담", when + `<p>${CG.CANCEL_NOTE}</p>`
+    + `<button class="mbtn" id="mCancel">${step === "sure" ? "네, 취소합니다" : "상담 취소하기"}</button>`
+    + (step === "sure" ? '<button class="mbtn line" id="mKeep">상담 그대로 두기</button>' : "<p>시간을 바꾸시려면 취소한 뒤 다른 시간으로 다시 신청해 주시기 바랍니다.</p>"));
+  if($("mKeep")) $("mKeep").onclick = () => showManage(d);
+  $("mCancel").onclick = async () => {
+    if(sure) return showManage(d, "sure");
+    const b = $("mCancel"); b.disabled = true; b.textContent = "취소하는 중";
+    try{ showManage({...d, ...await manageCall("cancel")}); }catch(e){ showManage(null); }
+  };
+}
+async function openManage(){
+  $("app").innerHTML = '<div class="done"><div class="hero"><h1>예약을 불러오는 중입니다</h1></div></div>';
+  try{ showManage(await manageCall("manage")); }catch(e){ showManage(null); }
+}
+
+if (MANAGE) openManage();
+else if (!(EXAM && EXAM_CLOSED)) { loadSchedule(); track("view"); }   // 마감 화면에서는 예약 달력을 만들지 않는다
 </script>
 </body>
 </html>
