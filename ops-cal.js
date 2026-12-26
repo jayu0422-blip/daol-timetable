@@ -258,6 +258,7 @@
       const { data, error } = await sb.rpc("staff_cancel_booking", { p_key: staffKey(), p_id: id });
       if (error) throw error;
       if (data === "not_found") throw new Error("예약을 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
+      if (data !== "ok" && data !== "already") throw new Error("취소됐는지 확인하지 못했습니다. 화면을 새로 고쳐 확인해 주세요.");
       return;
     }
     if (namesHidden || !id) throw new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
