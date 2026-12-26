@@ -9,7 +9,7 @@
   "use strict";
   var GRADES = ["초6", "중1", "중2", "중3", "고1", "고2", "고3", "N수"];
   var HIGH = ["하남고", "미사고", "미사강변고", "풍산고", "청아고"];
-  var RECENT_FROM = "05-10";
+  var RECENT_FROM = "05-10", TEST_SUBJECTS = ["국어", "영어", "수학", "과학"];
   var ADDRESS = "하남시 미사강변대로226번안길 35 청담프라자 4층", MAP = "https://naver.me/FDn7cSGg", TEL = "031-699-8111";
   /* 원장 2026-12-26 — 취소는 하루 전까지 부탁드린다. 완료 화면 · 취소 화면 · 안내 글이 모두 이 문장을 쓴다 */
   var CANCEL_NOTE = "상담할 수 있는 시간이 한정되어 있습니다. 당일에 취소하시면 그 시간을 원했던 다른 학생이 상담을 받지 못하니, 취소와 시간 변경은 하루 전까지 부탁드립니다.";
@@ -84,7 +84,8 @@
     return {
       when: dayKo(rec.slot_date) + " " + timeKo(rec.slot_time),
       arrive: min > 0 ? timeKo(rec.arrive_time) : timeKo(rec.slot_time),
-      testMin: min, testSubjects: min > 0 ? String(rec.subjects || "").split(",").join(" · ") : "",
+      testMin: min, /* 정해진 과목만 — 장부에 다른 글이 들어 있어도 학원 번호 문자에 실리지 않게 */
+      testSubjects: min > 0 ? String(rec.subjects || "").split(",").filter(function (s) { return TEST_SUBJECTS.indexOf(s) >= 0; }).join(" · ") : "",
       prep: prep(g, bookedDay, rec.slot_date), video: video(g, bookedDay, high),
       address: ADDRESS, map: MAP, tel: TEL
     };
