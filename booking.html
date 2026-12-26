@@ -1089,9 +1089,10 @@ const mark = async (v, t) => [...new Uint8Array(await crypto.subtle.digest("SHA-
 const who1 = rec => rec.student_name.replace(/\s+/g, "") + "|" + (rec.birth || "");
 function mineList(){ try{ const a = JSON.parse(localStorage.getItem("daol_bk_mine") || "[]"); return Array.isArray(a) ? a.filter(x => x && /^[A-Za-z0-9]{24}$/.test(x.t) && x.d >= todayKey()) : []; }catch(e){ return []; } }
 try{ if(localStorage.getItem("daol_bk_mine")) localStorage.setItem("daol_bk_mine", JSON.stringify(mineList())); }catch(e){}   // 지난 상담의 열쇠는 화면을 열 때 지운다
+function forget(ts){ try{ localStorage.setItem("daol_bk_mine", JSON.stringify(mineList().filter(x => !ts.includes(x.t)))); }catch(e){} }   // 취소됐거나 없는 예약의 열쇠
 async function keepMine(rec){
   if(!TOKEN) return;
-  try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(rec.phone, TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a.slice(-5))); }catch(e){}
+  try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(rec.phone, TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a.slice(-40))); }catch(e){}
 }
 /* 워커가 이름을 가리는 방법(parent.js maskName)과 같다 */
 const maskName = n => { const s = [...n]; return s.length < 2 ? "" : s.length === 2 ? s[0] + "*" : s[0] + "*".repeat(s.length - 2) + s[s.length - 1]; };
@@ -1103,10 +1104,10 @@ async function findPrevIn(rec){   // 살아 있는 앞 예약 하나. 못 읽으
       if(x.t === TOKEN) continue;
       if(x.a === await mark(who1(rec), x.t)) same.push(x); else if(x.b === await mark(rec.phone, x.t)) phone.push(x);
     }
-    for(const x of same.concat(phone)){
-      const d = await manageCall("manage", x.t).catch(() => null);
-      if(d && d.st === "ok") return {t:x.t, ...d, other: !same.includes(x)};
-    }
+    const all = same.concat(phone), got = await Promise.all(all.map(x => manageCall("manage", x.t).catch(() => null)));   // 한꺼번에 물어 오래 걸리지 않게
+    forget(all.filter((x, i) => got[i] && ["canceled", "none"].includes(got[i].st)).map(x => x.t));
+    const i = got.findIndex(d => d && d.st === "ok");
+    if(i >= 0) return {t:all[i].t, ...got[i], other: i >= same.length};
   }catch(e){}
   return null;
 }
@@ -1130,6 +1131,7 @@ async function dropPrev(){
     if(wait) await new Promise(r => setTimeout(r, wait));
     try{ st = (await manageCall("cancel", c.t, TOKEN)).st; break; }catch(e){}
   }
+  if(st === "canceled") forget([c.t]);
   const el = $("oldBk"); if(!el) return;
   el.innerHTML = st === "canceled" ? `${esc(c.when)} 상담은 취소되었습니다.` : st === "past" ? `${esc(c.when)} 상담은 시각이 지났습니다.`
     : `<b>${esc(c.when)} 예약이 아직 남아 있습니다.</b><br><a href="#m=${c.t}">앞 예약 취소하기</a>를 눌러 주시기 바랍니다.`;
@@ -1228,6 +1230,7 @@ function showManage(d, step){
   const who = d && d.name ? d.name + " 학생" : "상담 취소", when = d && d.when ? `<p class="mwhen">${esc(d.when)}</p>` : "";
   if(!d) return page("상담 취소", "예약을 불러오지 못했습니다", `<p>잠시 뒤 다시 눌러 주시기 바랍니다. 계속 안 되면 ${tel}로 전화 주시기 바랍니다.</p><button class="mbtn" id="mRetry">다시 불러오기</button>`
     + (CHANGING ? '<a class="mbtn line" href="booking.html">새로 신청하기</a><p>새로 신청하시면 앞 예약은 그대로 남습니다.</p>' : "")), $("mRetry").onclick = CHANGING ? () => location.reload() : openManage;
+  if(d.st === "canceled") forget([MANAGE[1]]);
   if(d.st === "canceled") return page(who, "상담이 취소되었습니다", when + again);
   if(d.st === "past") return page(who, "지난 상담입니다", when + `<p>상담 시각이 지나 취소할 수 없습니다. 문의하실 내용은 ${tel}로 전화 주시기 바랍니다.</p>` + again);
   if(d.st !== "ok") return page("상담 취소", "예약을 찾지 못했습니다", `<p>주소가 끝까지 복사됐는지 확인해 주시기 바랍니다. 안 되면 ${tel}로 전화 주시기 바랍니다.</p>` + again);
