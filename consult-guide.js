@@ -90,11 +90,12 @@
       address: ADDRESS, map: MAP, tel: TEL
     };
   }
-  /* 안내 글에 쓰는 이름 — 성을 뺀 이름(도윤이 · 하나). 한글 이름 꼴이 아니면 「학생」(이름 칸에 적은 글이 학원 번호로 나가지 않게) */
+  /* 안내 글에 쓰는 이름 — 성을 뺀 이름(도윤이 · 하나). 두 글자를 넘거나 한글 이름 꼴이 아니면 「학생」(이름 칸에 적은 글이 학원 번호로 나가지 않게) */
   function givenName(full) {
     var n = String(full || "").replace(/\s/g, "");
     if (!/^[가-힣]{2,5}$/.test(n)) return "학생";
     var g = n.slice(n.length > 2 && /^(남궁|황보|제갈|사공|선우|독고|서문|동방)/.test(n) ? 2 : 1);
+    if (g.length > 2) return "학생";
     return g + ((g.charCodeAt(g.length - 1) - 44032) % 28 ? "이" : "");
   }
   /* 학부모 안내 글 — 원장 확인 문안(2026-12-26). link = 상담 취소 주소, exam = 시험지 피드백 상담 */
