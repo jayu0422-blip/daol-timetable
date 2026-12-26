@@ -616,7 +616,7 @@ function pickVal(key){   // 저장할 이름. 아직 못 고름 · 기타 빈칸
   const f = fieldsNow(), c = chosen[key];
   if(!f || !f[key].options) return "";
   if(c.v !== SL.ETC) return c.v;
-  return /[가-힣A-Za-z]{2}/.test(c.etc) ? SL.match(c.etc, f[key].options, f[key].level) || SL.tidy(c.etc) : "";
+  return /[가-힣A-Za-z]{2}/.test(c.etc.replace(/\s/g, "")) ? SL.match(c.etc, f[key].options, f[key].level) || SL.tidy(c.etc) : "";
 }
 const schoolVal = () => pickVal("school");
 const targetVal = () => { const f = fieldsNow(); return !f ? "" : f.target.options ? pickVal("target") : $("target").value.trim(); };
