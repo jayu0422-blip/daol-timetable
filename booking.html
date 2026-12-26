@@ -1061,7 +1061,7 @@ function doneHTML(rec){
     + (v && !EXAM ? row(v.must ? "꼭 보고 오실 영상" : "미리 보시면 좋은 영상 (선택)", `<a href="${v.url}" target="_blank" rel="noopener">${v.title}</a>${v.part ? "<br>" + v.part + " 학생과 함께 보고 오시기 바랍니다." : ""}`) : "")
     + (TOKEN ? row("상담 취소", `<a href="#m=${TOKEN}">상담 취소하기</a><br>${CG.CANCEL_NOTE}`)
       : row("상담 취소 · 시간 변경", `<a href="tel:${g.tel.replace(/-/g,"")}">${g.tel}</a><br>${CG.CANCEL_NOTE}`))
-    + (CHANGE ? `<dt>앞 예약</dt><dd id="oldBk">${esc(CHANGE.when)} 상담을 정리하는 중입니다.</dd>` : "")
+    + (CHANGE ? `<dt>앞 예약</dt><dd id="oldBk">${esc(CHANGE.list.map(x => x.when).join(", "))} 상담을 정리하는 중입니다.</dd>` : "")
     + `</dl></div></div>`;
 }
 $("submit").addEventListener("click",async()=>{
@@ -1082,59 +1082,59 @@ const KEY_READY = (async () => {
   try{ BOOKING_ID = uuid(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 16)); TOKEN = t; }
   catch(e){ BOOKING_ID = uuid(crypto.getRandomValues(new Uint8Array(16))); }
 })();
-/* 같은 학생의 앞 예약 (2026-12-26 원장) — 이 휴대폰에서 신청한 예약의 열쇠를 이 휴대폰에만 둔다. 이름 · 번호는 적지 않고, 맞는지만 보는 네 글자 표시만 둔다.
+/* 한 학생은 앞으로 남은 상담을 한 칸만 (2026-12-26 원장 「2개를 독점해버리면 다른사람들이 기회를 놓칠수있으니까」). 형제(번호 같고 이름 다름)는 묻지 않는다.
+   이 휴대폰에서 신청한 예약의 열쇠를 이 휴대폰에만 둔다. 이름 · 번호는 적지 않고, 맞는지만 보는 네 글자 표시만 둔다.
    앞 예약이 있다고 말하는 것은 열쇠가 있는 휴대폰에서만 한다. 남의 이름 · 생년월일 · 번호를 넣어 보아도 예약이 있는지 알 수 없다 */
-let CHANGE = null, DUP_OK = "";   // 바꿀 앞 예약 {t, when} · 「따로 하나 더」를 고른 신청 내용
+let CHANGE = null;   // 비울 앞 예약 {list:[{t, when}], name, key}. 링크(#c=)로 열었으면 key 가 없다
 const mark = async (v, t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v + "|" + t)))].slice(0, 2).map(x => x.toString(16).padStart(2, "0")).join("");
-const who1 = rec => rec.student_name.replace(/\s+/g, "") + "|" + (rec.birth || "");
+/* 같은 학생 = 이름이 같고, 생년월일이나 번호 가운데 하나가 같음 */
+const who1 = rec => rec.student_name.replace(/\s+/g, "") + "|" + (rec.birth || ""), who2 = rec => rec.student_name.replace(/\s+/g, "") + "|" + rec.phone;
 function mineList(){ try{ const a = JSON.parse(localStorage.getItem("daol_bk_mine") || "[]"); return Array.isArray(a) ? a.filter(x => x && /^[A-Za-z0-9]{24}$/.test(x.t) && x.d >= todayKey()) : []; }catch(e){ return []; } }
 try{ if(localStorage.getItem("daol_bk_mine")) localStorage.setItem("daol_bk_mine", JSON.stringify(mineList())); }catch(e){}   // 지난 상담의 열쇠는 화면을 열 때 지운다
 function forget(ts){ try{ localStorage.setItem("daol_bk_mine", JSON.stringify(mineList().filter(x => !ts.includes(x.t)))); }catch(e){} }   // 취소됐거나 없는 예약의 열쇠
 async function keepMine(rec){
   if(!TOKEN) return;
-  try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(rec.phone, TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a.slice(-40))); }catch(e){}
+  try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(who2(rec), TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a)); }catch(e){}
 }
 /* 워커가 이름을 가리는 방법(parent.js maskName)과 같다 */
 const maskName = n => { const s = [...n]; return s.length < 2 ? "" : s.length === 2 ? s[0] + "*" : s[0] + "*".repeat(s.length - 2) + s[s.length - 1]; };
 const findPrev = rec => Promise.race([findPrevIn(rec), new Promise(r => setTimeout(r, 5000, null))]);   // 5초 안에 확인 못 하면 신청을 계속한다
-async function findPrevIn(rec){   // 살아 있는 앞 예약 하나. 못 읽으면 없다고 보고 신청을 막지 않는다
+async function findPrevIn(rec){   // 같은 학생의 살아 있는 앞 예약 모두. 못 읽으면 없다고 보고 신청을 막지 않는다
   try{
-    const same = [], phone = [];   // 같은 학생(이름 + 생년월일)이 먼저, 번호만 같은 예약(형제일 수 있음)은 그다음
-    for(const x of mineList().reverse()){
-      if(x.t === TOKEN) continue;
-      if(x.a === await mark(who1(rec), x.t)) same.push(x); else if(x.b === await mark(rec.phone, x.t)) phone.push(x);
-    }
-    const all = same.concat(phone), got = await Promise.all(all.map(x => manageCall("manage", x.t).catch(() => null)));   // 한꺼번에 물어 오래 걸리지 않게
+    const all = [];
+    for(const x of mineList()) if(x.t !== TOKEN && ((rec.birth && x.a === await mark(who1(rec), x.t)) || x.b === await mark(who2(rec), x.t))) all.push(x);
+    const got = await Promise.all(all.map(x => manageCall("manage", x.t).catch(() => null)));   // 한꺼번에 물어 오래 걸리지 않게
     forget(all.filter((x, i) => got[i] && ["canceled", "none"].includes(got[i].st)).map(x => x.t));
-    const i = got.findIndex(d => d && d.st === "ok");
-    if(i >= 0) return {t:all[i].t, ...got[i], other: i >= same.length};
+    const live = all.map((x, i) => ({t:x.t, ...got[i]})).filter(d => d.st === "ok");
+    if(live.length) return {list: live.map(d => ({t:d.t, when:d.when})), name: live[0].name, today: live.some(d => d.today)};
   }catch(e){}
   return null;
 }
-function askPrev(d, key){
+function askPrev(d, key){   // d.other = 링크로 연 예약과 다른 학생을 적은 경우
   const b = $("dupBox"), close = () => { b.hidden = true; b.innerHTML = ""; };
-  const go = `<button type="button" class="mbtn${d.other ? " line" : ""}" id="dupChange">${d.other ? esc(d.name) + " 학생 예약을 취소하고 " : ""}시간 바꾸기</button>`,
-    both = `<button type="button" class="mbtn${d.other ? "" : " line"}" id="dupBoth">따로 하나 더 신청하기</button>`;
-  b.innerHTML = `<h2>이미 ${esc(d.when)} 상담 예약이 있습니다. 시간을 바꾸시겠습니까?</h2><p>${esc(d.name)} 학생 예약입니다. `
-    + (d.other ? "지금 적으신 학생과 다르면 「따로 하나 더 신청하기」를 눌러 주시기 바랍니다.</p>" : "시간을 바꾸시면 지금 고르신 시간으로 새로 예약하고 앞 예약은 취소합니다.</p>")
+  const go = `<button type="button" class="mbtn${d.other ? " line" : ""}" id="dupChange">${d.other ? esc(d.name) + " 학생 예약을 취소하고 바꾸기" : "새 시간으로 바꾸기"}</button>`;
+  b.innerHTML = `<h2>${esc(d.list.map(x => x.when).join(", "))} 상담이 이미 잡혀 있습니다. 새 시간으로 바꾸시겠습니까?</h2><p>${esc(d.name)} 학생 예약입니다. `
+    + (d.other ? "지금 적으신 학생과 다르면 「따로 신청하기」를 눌러 주시기 바랍니다.</p>" : "상담 시간은 학생마다 한 번만 잡으실 수 있습니다. 바꾸시면 지금 고르신 시간을 먼저 예약한 다음 앞 예약을 취소합니다.</p>")
     + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "")
-    + (d.other ? both + go : go + both);
+    + (d.other ? '<button type="button" class="mbtn" id="dupBoth">따로 신청하기</button>' + go : go + `<a class="mbtn line" id="dupKeep" href="#m=${d.list[0].t}">지금 예약 그대로 두기</a>`);
   b.hidden = false; b.scrollIntoView({block:"center"}); b.focus({preventScroll:true});
-  $("dupChange").onclick = () => { CHANGE = {t:d.t, when:d.when, name:d.name, key}; close(); $("submit").click(); };
-  $("dupBoth").onclick = () => { CHANGE = null; DUP_OK = key; close(); $("submit").click(); };
+  $("dupChange").onclick = () => { CHANGE = {list:d.list, name:d.name, key}; close(); $("submit").click(); };
+  if($("dupBoth")) $("dupBoth").onclick = () => { CHANGE = null; close(); $("submit").click(); };
 }
 /* 새 예약이 저장된 뒤에만 앞 예약을 취소한다 — 새 시간을 못 잡았는데 앞 예약만 없어지는 일이 없게 */
 async function dropPrev(){
-  const c = CHANGE; if(!c) return;
-  let st = "";
-  for(const wait of [0, 1500, 5000]){
-    if(wait) await new Promise(r => setTimeout(r, wait));
-    try{ st = (await manageCall("cancel", c.t, TOKEN)).st; break; }catch(e){}
-  }
-  if(st === "canceled") forget([c.t]);
-  const el = $("oldBk"); if(!el) return;
-  el.innerHTML = st === "canceled" ? `${esc(c.when)} 상담은 취소되었습니다.` : st === "past" ? `${esc(c.when)} 상담은 시각이 지났습니다.`
-    : `<b>${esc(c.when)} 예약이 아직 남아 있습니다.</b><br><a href="#m=${c.t}">앞 예약 취소하기</a>를 눌러 주시기 바랍니다.`;
+  if(!CHANGE) return;
+  const out = await Promise.all(CHANGE.list.map(async c => {
+    let st = "";
+    for(const wait of [0, 1500, 5000]){
+      if(wait) await new Promise(r => setTimeout(r, wait));
+      try{ st = (await manageCall("cancel", c.t, TOKEN)).st; break; }catch(e){}
+    }
+    if(st === "canceled") forget([c.t]);
+    return st === "canceled" ? `${esc(c.when)} 상담은 취소되었습니다.` : st === "past" ? `${esc(c.when)} 상담은 시각이 지났습니다.`
+      : `<b>${esc(c.when)} 예약이 아직 남아 있습니다.</b><br><a href="#m=${c.t}">앞 예약 취소하기</a>를 눌러 주시기 바랍니다.`;
+  }));
+  if($("oldBk")) $("oldBk").innerHTML = out.join("<br>");
 }
 const SENT = [];   // 이 화면에서 보낸 신청 — 장부에 들어간 것이 어느 것인지 가린다
 /* 내 예약이 장부에 있나 — 있으면 그때 보낸 신청 그대로, 없으면 false, 못 읽거나 못 가리면 null. 늦게 들어올 수 있어 한 번 더 본다.
@@ -1173,7 +1173,7 @@ async function saveBooking(){
   if(CHANGE && !CHANGE.key && CHANGE.name !== maskName(rec.student_name)){   // 링크의 예약과 다른 학생을 적었으면 그 예약을 놓기 전에 묻는다
     btn.textContent="상담 예약하기"; askPrev({...CHANGE, other:true}, key); return;
   }
-  if(!CHANGE && DUP_OK !== key){
+  if(!CHANGE){
     const prev = await findPrev(rec);
     if(prev){ btn.textContent="상담 예약하기"; askPrev(prev, key); return; }
   }
@@ -1252,7 +1252,7 @@ async function openChange(){   // 지금 예약을 위에 보여 주고 신청�
   $("app").hidden = false;
   if(!d) return showManage(null);
   if(d.st !== "ok") return showManage(d);
-  CHANGE = {t:MANAGE[1], ...d};
+  CHANGE = {list:[{t:MANAGE[1], when:d.when}], name:d.name, today:d.today};
   document.querySelector("#app .hero h1").textContent = "바꾸실 시간을 선택해 주시기 바랍니다";
   const n = document.createElement("div"); n.className = "card manage";
   n.innerHTML = `<p>${esc(d.name)} 학생의 지금 예약</p><p class="mwhen">${esc(d.when)}</p>` + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "") + "<p>아래에서 새 시간을 예약하시면 지금 예약은 취소됩니다. 예약을 마치기 전에는 지금 예약이 그대로 있습니다.</p>";
