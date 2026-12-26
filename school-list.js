@@ -24,9 +24,11 @@
   }
   /* 「기타」에 적은 글 → 담당 학교면 그 이름, 아니면 "". level 은 지금 고르는 학교급(「중」 · 「고」) — 「미강」처럼 뒤를 뺀 줄임말에만 쓴다 */
   function match(text, options, level) {
-    var s = tidy(text).replace(/\s/g, ""), cut = s.replace(/^(경기도?)?(하남시?)?/, "");
+    var s = tidy(text).replace(/\s/g, ""), hit = "";
     if (/^(미배정|배정전|배정안됨|미정|아직미정)$/.test(s)) return options.filter(function (o) { return o === BEFORE || o === UNDECIDED; })[0] || "";
-    return known(s, options, level) || (cut && cut !== s ? known(cut, options, level) : "");
+    /* 앞에 붙은 지역 이름은 한 겹씩 떼며 맞춘다 — 「경기도 하남고」는 하남고, 「하남시 미사고」는 미사고 */
+    [s, s.replace(/^경기도?/, ""), s.replace(/^(경기도?)?하남시/, ""), s.replace(/^(경기도?)?하남/, "")].forEach(function (t) { hit = hit || (t && known(t, options, level)); });
+    return hit || "";
   }
   /* 학년 → 학교 칸 · 목표 칸. turn = 12~2월(3월에 올라갈 학년으로 고르는 때). next = 목표 칸이 곧 갈 고등학교(예비 고1) */
   function fields(grade, turn) {
