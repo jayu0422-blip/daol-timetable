@@ -253,6 +253,7 @@ label{font-weight:700;color:#5c6a80}
 <script src="academic.js?v=c0032fba"></script>   <!-- 2027 이후 공휴일(DAOL_HOLIDAYS) — course-cal 이 폴백으로 본다 -->
 <script src="schedule-cal.js?v=b0250ad9"></script>
 <script src="course-cal.js?v=3864d16d"></script>
+<script src="exam-ops.js?v=a37c2597"></script>   <!-- 휴강 근거 규칙(DaolOffGround) -->
 <script>
 /* ---------- 설정/상수 ---------- */
 const GRADES = ["중1","중2","중3","중등공통","고1","고2","고3/수능"];
@@ -663,23 +664,26 @@ async function loadOpsOff(){
   try{
     const from = `${TARGET.y}-${String(TARGET.m).padStart(2,"0")}-01`;
     const to   = `${TARGET.y}-${String(TARGET.m).padStart(2,"0")}-31`;
-    const {data} = await sb.from("ops_calendar").select("d,kind,who,school,body").eq("kind","memo").gte("d",from).lte("d",to);
+    const {data} = await sb.from("ops_calendar").select("d,kind,who,school,body,created_at").eq("kind","memo").gte("d",from).lte("d",to);
     (data||[]).forEach(row=>{
       let b={}; try{ b=JSON.parse(row.body||"{}")||{}; }catch(e){}
-      if(b.t==="휴강") OPS_OFF[row.d] = { who:row.who, school:row.school, course_id:b.course_id, memo:b.memo||"" };
-      else if(b.t==="메모" && /전체\s*휴강/.test(b.memo||"")) OPS_OFF[row.d] = { all:true, memo:b.memo };
+      const g = window.DaolOffGround.offGround(row); if(g.state==="hold") return;   // 근거 없는 휴강은 「확인 전」이라 안 보여준다(원장 12/26)
+      const add = o=>{ (OPS_OFF[row.d] = OPS_OFF[row.d] || []).push(o); };   // 같은 날 여러 줄을 다 본다(뒤 줄이 앞 줄을 덮지 않게)
+      if(b.t==="휴강") add({ who:row.who, school:row.school, course_id:b.course_id, memo:b.memo||"", scope:g.scope });
+      else if(b.t==="메모" && /전체\s*휴강/.test(b.memo||"")) add({ all:true, memo:b.memo, scope:g.scope });
     });
   }catch(e){ OPS_OFF = {}; }
   return OPS_OFF;
 }
 function opsOffFor(r){
   const out = {};
-  Object.keys(OPS_OFF||{}).forEach(d=>{
-    const o = OPS_OFF[d];
+  Object.keys(OPS_OFF||{}).forEach(d=>OPS_OFF[d].forEach(o=>{
+    if(out[d] && !o.all) return;   // 이미 쉬는 날로 찾음
+    if(!window.DaolOffGround.inGroundScope(o.scope, r.grade)) return;   // 들은 말에 없는 학년 반은 쉬지 않는다
     if(o.all){ out[d] = "원장: 전체 휴강"; return; }
     if(o.course_id && o.course_id === r.id){ out[d] = "원장: 휴강"; return; }
     if(!o.course_id && o.who === TEACHER){ out[d] = "원장: 휴강 " + (o.school||""); }
-  });
+  }));
   return out;
 }
 async function openCal(r, card){
