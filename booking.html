@@ -284,6 +284,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
 .manage p{margin:0 0 16px}.manage .mwhen{font-size:20px;font-weight:700}
 .mbtn{display:block;box-sizing:border-box;width:100%;min-height:52px;margin:0 0 12px;padding:14px;border:1px solid var(--navy);background:var(--navy);color:var(--site-w);font:inherit;font-size:16px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
 .mbtn.line{background:var(--site-w);color:var(--navy)}.mbtn:disabled{opacity:.6}
+.dup h2{margin:0 0 12px;font-size:20px;font-weight:700;line-height:1.5}
 .done .hero{border-bottom:0;padding-bottom:12px}
 .done .hero h1{font-size:clamp(24px,3.4vw,32px);margin-bottom:0}
 .done dl{margin:0}
@@ -413,6 +414,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
     </div>
   </div>
 
+  <div class="card manage dup" id="dupBox" role="alert" tabindex="-1" hidden></div>
   <button class="btn" id="submit" disabled>상담 예약하기</button>
   <div class="miss" id="miss"></div>
   <div class="foot">다올105 학원 · 상담 문의 <a href="tel:0316998111" style="color:inherit">031-699-8111</a> · 일요일 휴무</div>
@@ -1059,6 +1061,7 @@ function doneHTML(rec){
     + (v && !EXAM ? row(v.must ? "꼭 보고 오실 영상" : "미리 보시면 좋은 영상 (선택)", `<a href="${v.url}" target="_blank" rel="noopener">${v.title}</a>${v.part ? "<br>" + v.part + " 학생과 함께 보고 오시기 바랍니다." : ""}`) : "")
     + (TOKEN ? row("상담 취소", `<a href="#m=${TOKEN}">상담 취소하기</a><br>${CG.CANCEL_NOTE}`)
       : row("상담 취소 · 시간 변경", `<a href="tel:${g.tel.replace(/-/g,"")}">${g.tel}</a><br>${CG.CANCEL_NOTE}`))
+    + (CHANGE ? `<dt>앞 예약</dt><dd id="oldBk">${esc(CHANGE.when)} 상담을 정리하는 중입니다.</dd>` : "")
     + `</dl></div></div>`;
 }
 $("submit").addEventListener("click",async()=>{
@@ -1079,6 +1082,51 @@ const KEY_READY = (async () => {
   try{ BOOKING_ID = uuid(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 16)); TOKEN = t; }
   catch(e){ BOOKING_ID = uuid(crypto.getRandomValues(new Uint8Array(16))); }
 })();
+/* 같은 학생의 앞 예약 (2026-12-26 원장) — 이 휴대폰에서 신청한 예약의 열쇠를 이 휴대폰에만 둔다. 이름 · 번호는 적지 않고, 맞는지만 보는 네 글자 표시만 둔다.
+   앞 예약이 있다고 말하는 것은 열쇠가 있는 휴대폰에서만 한다. 남의 이름 · 생년월일 · 번호를 넣어 보아도 예약이 있는지 알 수 없다 */
+let CHANGE = null, DUP_OK = "";   // 바꿀 앞 예약 {t, when} · 「따로 하나 더」를 고른 신청 내용
+const mark = async (v, t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v + "|" + t)))].slice(0, 2).map(x => x.toString(16).padStart(2, "0")).join("");
+const who1 = rec => rec.student_name.replace(/\s+/g, "") + "|" + (rec.birth || "");
+function mineList(){ try{ const a = JSON.parse(localStorage.getItem("daol_bk_mine") || "[]"); return Array.isArray(a) ? a.filter(x => x && /^[A-Za-z0-9]{24}$/.test(x.t) && x.d >= todayKey()) : []; }catch(e){ return []; } }
+async function keepMine(rec){
+  if(!TOKEN) return;
+  try{ const a = mineList().filter(x => x.t !== TOKEN); a.push({t:TOKEN, d:rec.slot_date, a:await mark(who1(rec), TOKEN), b:await mark(rec.phone, TOKEN)}); localStorage.setItem("daol_bk_mine", JSON.stringify(a.slice(-5))); }catch(e){}
+}
+async function findPrev(rec){   // 살아 있는 앞 예약 하나. 못 읽으면 없다고 보고 신청을 막지 않는다
+  try{
+    const same = [], phone = [];   // 같은 학생(이름 + 생년월일)이 먼저, 번호만 같은 예약(형제일 수 있음)은 그다음
+    for(const x of mineList().reverse()){
+      if(x.t === TOKEN) continue;
+      if(x.a === await mark(who1(rec), x.t)) same.push(x); else if(x.b === await mark(rec.phone, x.t)) phone.push(x);
+    }
+    for(const x of same.concat(phone)){
+      const d = await manageCall("manage", x.t).catch(() => null);
+      if(d && d.st === "ok") return {t:x.t, ...d};
+    }
+  }catch(e){}
+  return null;
+}
+function askPrev(d, key){
+  const b = $("dupBox"), close = () => { b.hidden = true; b.innerHTML = ""; };
+  b.innerHTML = `<h2>이미 ${esc(d.when)} 상담 예약이 있습니다. 시간을 바꿀까요?</h2><p>${esc(d.name)} 학생 예약입니다. 시간을 바꾸시면 지금 고르신 시간으로 새로 예약하고 앞 예약은 취소합니다.</p>`
+    + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "")
+    + '<button type="button" class="mbtn" id="dupChange">시간 바꾸기</button><button type="button" class="mbtn line" id="dupBoth">따로 하나 더 신청하기</button>';
+  b.hidden = false; b.scrollIntoView({block:"center"}); b.focus({preventScroll:true});
+  $("dupChange").onclick = () => { CHANGE = {t:d.t, when:d.when, key}; close(); $("submit").click(); };
+  $("dupBoth").onclick = () => { DUP_OK = key; close(); $("submit").click(); };
+}
+/* 새 예약이 저장된 뒤에만 앞 예약을 취소한다 — 새 시간을 못 잡았는데 앞 예약만 없어지는 일이 없게 */
+async function dropPrev(){
+  const c = CHANGE; if(!c) return;
+  let st = "";
+  for(const wait of [0, 1500, 5000]){
+    if(wait) await new Promise(r => setTimeout(r, wait));
+    try{ st = (await manageCall("cancel", c.t)).st; break; }catch(e){}
+  }
+  const el = $("oldBk"); if(!el) return;
+  el.innerHTML = st === "canceled" ? `${esc(c.when)} 상담은 취소되었습니다.` : st === "past" ? `${esc(c.when)} 상담은 시각이 지났습니다.`
+    : `<b>${esc(c.when)} 예약이 아직 남아 있습니다.</b><br><a href="#m=${c.t}">앞 예약 취소하기</a>를 눌러 주시기 바랍니다.`;
+}
 const SENT = [];   // 이 화면에서 보낸 신청 — 장부에 들어간 것이 어느 것인지 가린다
 /* 내 예약이 장부에 있나 — 있으면 그때 보낸 신청 그대로, 없으면 false, 못 읽거나 못 가리면 null. 늦게 들어올 수 있어 한 번 더 본다.
    내용을 바꿔 여러 번 보냈는데 어느 것이 들어갔는지 못 가리면(연락처 · 목표 학교는 장부에서 안 보인다) 확정 화면 대신 전화로 안내한다 */
@@ -1111,6 +1159,12 @@ async function saveBooking(){
     target_school:targetVal(), consent:true,
     source: FROM ? "web:" + FROM : "web",   // 입구 집계 — 네이버 플레이스 등 ?from= 꼬리표
     signature:$("sig").toDataURL("image/png") };
+  const key = who1(rec) + "|" + rec.phone;
+  if(CHANGE && CHANGE.key && CHANGE.key !== key) CHANGE = null;   // 고른 뒤 다른 학생으로 고쳐 적었으면 다시 묻는다
+  if(!CHANGE && DUP_OK !== key){
+    const prev = await findPrev(rec);
+    if(prev){ btn.textContent="상담 예약하기"; askPrev(prev, key); return; }
+  }
   try{
     /* 서버에 실제로 저장된 뒤에만 성공 화면을 보여준다.
        예전에는 성공 화면이 이 블록 밖에 있어서, 연결이 안 되면 저장 0건인데도
@@ -1140,19 +1194,20 @@ async function saveBooking(){
       else if(error.code==="23505"){ alert("방금 그 시간이 마감되었습니다. 다른 시간을 골라 주시기 바랍니다."); picked.date=null; picked.time=null; btn.textContent="상담 예약하기"; await refreshSlots(); renderConfirm(); updateBtn(); return; }
       else throw error;
     }
-    notifyPhones(rec);
+    notifyPhones(rec); keepMine(rec);
     $("app").innerHTML = doneHTML(rec);
     window.scrollTo(0,0);
+    dropPrev();
   }catch(e){
     alert("예약이 저장되지 않았습니다. 잠시 뒤 다시 눌러 주시기 바랍니다."); btn.textContent="상담 예약하기";
   }
 }
 
-/* 상담 취소 화면 — booking.html#m=<열쇠>. 열쇠는 # 뒤라 서버 · 링크 미리보기에 가지 않는다. 열기만 해서는 취소되지 않고 단추를 눌러야 취소된다 */
-const MANAGE = /^#m=(.*)$/.exec(location.hash);
+/* 상담 취소 화면 — booking.html#m=<열쇠>, 시간 바꾸기 — #c=<열쇠>. 열쇠는 # 뒤라 서버 · 링크 미리보기에 가지 않는다. 열기만 해서는 취소되지 않고 단추를 눌러야 취소된다 */
+const MANAGE = /^#[mc]=(.*)$/.exec(location.hash), CHANGING = location.hash[1] === "c";
 addEventListener("hashchange", () => location.reload());
-async function manageCall(what){
-  const r = await fetch(MANAGE_API + what, {method:"POST", headers:{"content-type":"text/plain;charset=UTF-8"}, body: JSON.stringify({t: MANAGE[1]}), cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
+async function manageCall(what, t = MANAGE[1]){
+  const r = await fetch(MANAGE_API + what, {method:"POST", headers:{"content-type":"text/plain;charset=UTF-8"}, body: JSON.stringify({t}), cache:"no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
   const j = await r.json();
   if(!j || !j.ok) throw new Error("manage");
   return j;
@@ -1169,7 +1224,7 @@ function showManage(d, step){
   page(who, step === "sure" ? "오늘 상담을 취소하시겠습니까?" : "예약하신 상담", when + `<p>${CG.CANCEL_NOTE}</p>`
     + (step === "sure" ? '<button class="mbtn" id="mKeep">상담 그대로 두기</button>' : "")   // 같은 자리를 두 번 눌러도 취소되지 않게 위에
     + `<button class="mbtn${step === "sure" ? " line" : ""}" id="mCancel">${step === "sure" ? "네, 취소합니다" : "상담 취소하기"}</button>`
-    + (step === "sure" ? "" : "<p>시간을 바꾸시려면 취소한 뒤 다른 시간으로 다시 신청해 주시기 바랍니다.</p>"));
+    + (step === "sure" ? "" : `<a class="mbtn line" href="#c=${MANAGE[1]}">다른 시간으로 바꾸기</a>`));
   if($("mKeep")) $("mKeep").onclick = () => showManage(d);
   $("mCancel").onclick = async () => {
     if(sure) return showManage(d, "sure");
@@ -1177,12 +1232,22 @@ function showManage(d, step){
     try{ showManage({...d, ...await manageCall("cancel")}); }catch(e){ showManage(null); }
   };
 }
+async function openChange(){   // 지금 예약을 위에 보여 주고 신청서를 연다. 앞 예약은 새 시간이 저장된 뒤에 취소된다
+  let d; try{ d = await manageCall("manage"); }catch(e){ return showManage(null); }
+  if(d.st !== "ok") return showManage(d);
+  CHANGE = {t:MANAGE[1], when:d.when};
+  document.querySelector("#app .hero h1").textContent = "바꾸실 시간을 골라 주세요";
+  const n = document.createElement("div"); n.className = "card manage";
+  n.innerHTML = `<p>${esc(d.name)} 학생의 지금 예약</p><p class="mwhen">${esc(d.when)}</p>` + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "") + "<p>아래에서 새 시간을 예약하시면 지금 예약은 취소됩니다. 예약을 마치기 전에는 지금 예약이 그대로 있습니다.</p>";
+  $("vidCard").replaceWith(n);
+  loadSchedule(); track("view");
+}
 async function openManage(){
   $("app").innerHTML = '<div class="done"><div class="hero"><h1>예약을 불러오는 중입니다</h1></div></div>';
   try{ showManage(await manageCall("manage")); }catch(e){ showManage(null); }
 }
 
-if (MANAGE) openManage();
+if (MANAGE) CHANGING ? openChange() : openManage();
 else if (!(EXAM && EXAM_CLOSED)) { loadSchedule(); track("view"); }   // 마감 화면에서는 예약 달력을 만들지 않는다
 </script>
 </body>
