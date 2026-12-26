@@ -20,6 +20,10 @@
  *   다른 입구(진단고사 대면상담 · 정시 · 면접 등)에서 잡힌 「바쁜 시간」은 fetchBusy()(허브 API)로 읽어
  *   같은 busy 목록으로 넘기면 닫힌다. 허브가 3초 안에 답하지 않으면 지금처럼 연다.
  *
+ * ── 당일 예약 (2026-12-26 원장 「당일 2시간전까지는 가능하게」) ──
+ *   오늘 시각은 상담 시작이 지금(한국 시각)부터 LEAD_MIN 분 이상 뒤일 때만 받는다. 12:40 이면 14:40 은 되고 14:30 은 안 된다(분 단위).
+ *   레벨테스트 도착 시각이 이미 지난 과목 조합도 받지 않는다(sameDayWhy). 내일 이후는 이 규칙과 상관없다.
+ *
  * ── 도착 시각 ──────────────────────────────────────────────
  *   상담 시작 시각은 위 표대로 고정이고, 아이는 레벨테스트 때문에 먼저 온다.
  *   국어·영어·수학은 과목당 30분, 과학은 1시간(2026-12-08 원장 지시). 국어+과학이면 상담 1시간 30분 전 도착.
@@ -137,15 +141,41 @@
      · 3초 안에 답이 없거나 모양이 틀리면 null → 화면은 지금처럼(자기 장부만 보고) 연다. */
   var BUSY_API = "https://daol105-jindan.daol105.workers.dev/api/busy";
   var BUSY_TIMEOUT_MS = 3000;
-  function fetchBusy(from, to) {
+  /* 당일 예약은 all=true 로 읽는다(2026-12-26): 여섯 일정 가운데 하나라도 못 읽었거나 못 알아보는 줄이 있으면
+     받은 것만으로 열지 않고 null 을 준다(오늘 시각을 열지 않는다). 기다리는 시간은 8초.
+     all 이 없으면(내일 이후 · 직원 달력) 예전과 같다 — 받은 만큼은 그대로 그린다. */
+  /* 있는 날짜인가 · 00:00~23:59 꼴 시각인가 — 예약 화면이 못 알아보는 줄을 「읽음」으로 넘기지 않게 */
+  function isDay(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v === "string" ? v : "");
+    if (!m) return false;
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
+  }
+  function isTime(v) { return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v); }
+  /* 바쁜 시간 한 줄을 엄격하게: 못 알아보면 null. 끝이 없으면 60분, 자정을 넘기면 그날 끝까지 */
+  function strictBusy(x) {
+    if (!x || typeof x !== "object" || !isDay(x.date) || !isTime(x.start)) return null;
+    var end = x.end;
+    if (end == null || end === "") end = fromMin(Math.min(toMin(x.start) + CONSULT_MIN, 1440));
+    else if (end !== "24:00" && !isTime(end)) return null;
+    else if (toMin(end) <= toMin(x.start)) end = "24:00";
+    return { date: x.date, start: x.start, end: end, kind: String(x.label || x.kind || "일정"), src: "api" };
+  }
+  var BUSY_NEED = ["face", "jeongsi", "booking", "ops", "recruit", "system"], BUSY_ALL_TIMEOUT_MS = 8000;
+  function fetchBusy(from, to, all) {
     if (!BUSY_API || typeof fetch !== "function") return Promise.resolve(null);
     var ctl = (typeof AbortController === "function") ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, BUSY_TIMEOUT_MS);
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, all ? BUSY_ALL_TIMEOUT_MS : BUSY_TIMEOUT_MS);
     var url = BUSY_API + "?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
     return fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         if (!j || j.ok !== true || !Array.isArray(j.items)) return null;
+        if (all) {
+          if (!(j.sources && BUSY_NEED.every(function (k) { return j.sources[k] === "ok"; }))) return null;
+          var rows = j.items.map(strictBusy);   /* newconsult 줄도 먼저 알아본 뒤에 뺀다 */
+          return rows.indexOf(null) >= 0 ? null : rows.filter(function (x, i) { return j.items[i].kind !== "newconsult"; });
+        }
         return normBusy(j.items.filter(function (x) { return x && x.kind !== "newconsult"; })
           .map(function (x) { return { date: x.date, start: x.start, end: x.end, kind: x.label || x.kind, src: "api" }; }));
       })
@@ -220,6 +250,21 @@
     return time + " 상담 · " + arriveTime(time, subjects) + " 도착 (레벨테스트 " + m + "분)";
   }
 
+  /* ── 당일 예약 ── */
+  var LEAD_MIN = 120;         /* 상담 시작까지 남아야 하는 시간(분) — 2026-12-26 원장 */
+  var ARRIVE_LEAD_MIN = 1;    /* 레벨테스트 도착까지 남아야 하는 시간(분). 1 = 지금이거나 지난 도착 시각만 막는다 */
+  /* 지금 한국 날짜 · 분 — 기기 시간대가 달라도 같다 */
+  function nowKst(ms) {
+    var k = new Date((ms == null ? Date.now() : ms) + 9 * 3600000);
+    return { date: k.toISOString().slice(0, 10), min: k.getUTCHours() * 60 + k.getUTCMinutes() };
+  }
+  /* 오늘 time 상담을 지금 받을 수 있나 — "" 됨 · "lead" 2시간이 안 남음 · "test" 레벨테스트 도착 시각이 지남 */
+  function sameDayWhy(time, subjects, nowMin) {
+    if (!(toMin(time) - nowMin >= LEAD_MIN)) return "lead";
+    if (!(toMin(time) - testMinutes(subjects) - nowMin >= ARRIVE_LEAD_MIN)) return "test";
+    return "";
+  }
+
   /* 규칙 자체를 사람 말로 — 화면에 그대로 띄운다 */
   var RULE_TEXT = "월~목 16:00 · 22:00 (학기 중) · 금 16:00 · 20:00 · 21:00 · 22:00 · 토 12:00~15:00 · 일요일 없음 · 원장 직보·행사와 겹치면 닫힘";
 
@@ -229,9 +274,10 @@
     CONSULT_MIN: CONSULT_MIN, DIRECTOR: DIRECTOR, BLOCKING_TYPES: BLOCKING_TYPES,
     forDate: forDate, detailFor: detailFor, baseFor: baseFor,
     directorBusy: directorBusy, normBusy: normBusy, conflictsAt: conflictsAt, parseSpan: parseSpan,
-    BUSY_API: BUSY_API, BUSY_TIMEOUT_MS: BUSY_TIMEOUT_MS, fetchBusy: fetchBusy,
+    BUSY_API: BUSY_API, BUSY_TIMEOUT_MS: BUSY_TIMEOUT_MS, fetchBusy: fetchBusy, isDay: isDay, isTime: isTime,
     closedByVacation: closedByVacation, inVacation: inVacation,
     testMinutes: testMinutes, arriveTime: arriveTime, describe: describe,
+    LEAD_MIN: LEAD_MIN, ARRIVE_LEAD_MIN: ARRIVE_LEAD_MIN, nowKst: nowKst, sameDayWhy: sameDayWhy,
     dowOf: dowOf, toMin: toMin, fromMin: fromMin
   };
 })();
