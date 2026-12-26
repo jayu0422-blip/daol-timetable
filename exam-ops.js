@@ -15,7 +15,184 @@
  *
  * 의존(주입): init({ sb, teachers, rooms, assignDay, orderByPref, fmt, onChange })
  */
+/* 휴강 근거 (원장 12/26) — 중등만 쉬는 날에 고등반까지 휴강 줄이 들어가 복도 · 앱에 뜬 일을 막는다.
+ * 휴강 줄 body.ground = {who 누가, at 언제, quote 들은 말}. 없으면 「확인 전」이라 휴강으로 안 읽고, 들은 말에 적힌 학년 밖의 반에는 안 걸린다.
+ * 아래 규칙은 학원 SYSTEM src/lib/timetable/hallway.ts 에서 옮긴 것 — 따로 고치지 말고 SYSTEM 을 고친 뒤 다시 옮긴다(test_dayoff_ground.mjs). */
+window.DaolOffGround = (function () {
+  const clean = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+  function isIsoDate(d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false; const x = new Date(d + "T00:00:00Z"); return !isNaN(x.getTime()) && x.toISOString().slice(0, 10) === d; }
+  const GROUND_FROM = "2026-12-28T00:00:00+09:00";
+  const SCHOOL = "미사강변|미강|미사|윤슬|신평|은가람|하남|풍산|청아|세마|남한|신장|예비";
+  const NUMS = "[1-6](?:\\s?[,·/&~-]\\s?[1-6](?![0-9월일시:/.명분회개번강주차교째층호]))*";
+  const PRE = `(^|[^가-힣〈]|${SCHOOL})`;   // 이미 찍은 〈고1〉 표시는 다시 읽지 않는다
+  function gradeNums(s )           {
+    const out = [];
+    s.split(/[,·/&]/).forEach((part) => {
+      const n = (part.match(/[1-6]/g) || []).map(Number);
+      if (n.length === 2) for (let i = Math.min(n[0], n[1]); i <= Math.max(n[0], n[1]); i++) out.push(i); else n.forEach((x) => out.push(x));
+   });
+    return out;
+  }
+  const RANGE = new RegExp(`(?:${SCHOOL})?([초중고])(?:등학교|학교|등)?\\s?([1-6])\\s?(?:학년)?\\s?(?:~|-|–|〜|∼|부터|에서)\\s?(?:${SCHOOL})?([초중고])(?:등학교|학교|등)?\\s?([1-6])(?![0-9일월시명분회개번강주차교째층호])(?:\\s?학년)?`, "g");
+  function gradeRange(_m , a , x , b , y )         {
+    const all = "초1초2초3초4초5초6중1중2중3고1고2고3".match(/../g) , i = all.indexOf(a + x), j = all.indexOf(b + y);
+    return i < 0 || j < 0 ? _m : all.slice(Math.min(i, j), Math.max(i, j) + 1).map((g) => `〈${g}〉`).join("");
+  }
+  function markGrades(quote )         {
+    const mark = (lv , nums ) => gradeNums(nums).map((n) => `〈${lv[0]}${n}〉`).join("");
+    return String(quote || "").normalize("NFC").replace(/\(\s?(?:현재|현|예비)\s?(?=[초중고]\s?[1-6]\s?(?:은|는)?\s?\))/g, "(※ ").replace(RANGE, gradeRange).replace(/(수업|클리닉|정규)(?:을|를|은|는|이|가|도)?\s?진행(?:을|은|도)?\s?(?=하지|하진|안\s?[하해합한함]|못\s?[하해합한함])/g, "$1 ").replace(/([1-6])(?=[초중고]\s?[1-6])/g, "$1 ")
+      .replace(/초\s?[·,/]?\s?중\s?[·,/]?\s?고(?:등)?(?:학생|학교|부|생)?(?![1-6])/g, "〈초〉〈중〉〈고〉")
+      .replace(/초\s?[·,/]?\s?중등(?:학생|부)?/g, "〈초〉〈중〉")
+      .replace(/중\s?[·,/]?\s?고등(?:학생|학교|부)?(?!\s?[1-6]\s?학년)/g, "〈중〉〈고〉")
+      .replace(/(^|[^가-힣])중\s?[·,/]?\s?고(?=$|[^가-힣1-6]|생|부|은|는|만|도|모두|전체)(?:생|부)?/g, "$1〈중〉〈고〉")
+      .replace(new RegExp(`(초등|중등|고등|고교|중학)(?:학교|교|학생|부|생)?\\s*(?![1-6]\\s?[/.:]\\s?[0-9]+(?!\\s*학년|[0-9]))(${NUMS})(?:\\s*학년|(?![0-9월일시명분회개번강주차교째층호반학]|\\s?[:/.]\\s?[0-9]|\\s학년|[\\s,·~&-]*[0-9,·~&\\s-]*[월일]))`, "g"), (_m, lv , n ) => mark(lv, n))
+      .replace(new RegExp(`${PRE}([초중고])\\s?(${NUMS})(?![0-9월일시명분회개번강주차교째층호]|[:/.]\\s?[0-9])(?:\\s?학년)?`, "g"), (_m, pre , lv , n ) => (new RegExp(`^(?:${SCHOOL})$`).test(pre) ? "" : pre) + mark(lv, n))
+      .replace(/(초등|중등|고등|고교|중학|초딩|중딩|고딩)(?:학생|학교|교|부|생)?/g, (_m, lv ) => `〈${lv[0]}〉`)
+      .replace(new RegExp(`(?:${SCHOOL})([초중고])(?=$|[^가-힣]|은|는|이|가|만|도|의|을|를|랑|과|와|생|학생|전체|모두)`, "g"), (_m, lv ) => `〈${lv}〉`)
+      .replace(/(〉\s?)\(※ 〈[초중고][1-6]〉\s?(?:은|는)?\s?\)/g, "$1").replace(/※ /g, "");   // 「미강고3(현 고2)」는 앞 학년만. 앞에 학년이 없으면(「12/25 (현재 중1)」) 괄호 안 학년을 그대로 읽는다
+  }
+  const OTHER = "나머지|그\\s?외|그\\s?밖|이외|(?:다른|딴)\\s?(?:반|학년|학생|애)";   // 앞 학년 이야기가 여기서 끝난다
+  const NO = "않|안(?!내|\\s?(?:오|와|가|나|옵|온|간))\\s?[가-힣]|못\\s?[가-힣]|말고|말아|말자|말라|마세|마요|마라|없";
+  const BACK = "아니|아닌|아닙|아님|아녀|아냐|취소|철회|번복|해제";
+  const REST = "휴강|휴원|폐강|쉬|쉰|쉴|쉽|쉼";
+  const JI = "(?:하|되|시|키)*(?:지|진|질)(?:는|도|를)?(?:\\s+|(?=마|말|맙|않|안|못|아))[가-힣]";   // 「~하지 마 · 말 것 · 맙시다 · 않아요」 — 뒤에 무슨 말이 와도 뒤집힌 말
+  function markRest(q )         {
+    return q
+      .replace(/(?:수업|등원|클리닉|정규)(?:을|를|은|는|이|가|도)?\s*(?:안|못)\s?(?!내|오|와|가|나|옵|온|간|하|해|합|함|한|할|했|열|엽|있|진행|쉬|쉰|쉽|쉴|취소)[가-힣]+/g, "ⓞ")   // 「수업 안 빠집니다 · 안 미룹니다」는 수업하는 말
+      .replace(new RegExp(`(?:수업|등원|클리닉|정규)(?:을|를|은|는|이|가|도)?\\s*(?:(?:안|못)\\s?(?:쉬|쉰|쉽|쉴|취소)|(?:취소|쉬기)(?:는|은|가|도|를)?\\s?(?:${NO}))[가-힣]*`, "g"), "ⓞ")   // 「수업 안 쉬어요 · 취소안합니다」
+      .replace(new RegExp(`(?:수업|등원|클리닉|정규)(?:을|를|은|는|이|가|도)?\\s*(?:취소|없|쉬|안\\s?(?:하|쉬)|하지\\s?않)(?:(?!${OTHER}|등원|오지|나오지)[^.,!?。\\n〈ⓧⓞ])*?(?:(?:지|진|질)(?:는|도|를)?\\s*(?:${NO}|마|맙|아니|금)|\\s?(?:금지|불가|반대|보류|안\\s?[돼되됩])|취소\\s?(?:는|은|가|도|를)?\\s?(?:${NO})|\\s(?:안\\s?[하해합한함]|못\\s?[하해합한함]|않|말고|없)|${BACK}(?!해|합|하세|함|한다|됐|되었))[가-힣]*`, "g"), "ⓞ")
+      .replace(new RegExp(`(?:수업|등원|클리닉|정규)(?:하지|하진)?(?:을|를|은|는|이|가|도)?\\s*(?:하지|하진)?\\s*(?:${NO}|취소|쉬(?!지|는\\s?(?:학년|건|것|반|날|애|학생|대상))|쉰|쉴|쉽|쉼)[가-힣]*`, "g"), "ⓧ")
+      .replace(new RegExp(`(?:수업|등원|클리닉)${JI}[가-힣]*`, "g"), "ⓧ")
+      .replace(new RegExp(`(?:${REST})${JI}[가-힣]*`, "g"), "ⓞ")
+      .replace(new RegExp(`(?:안|못)\\s*(?:${REST})[가-힣]*`, "g"), "ⓞ")
+      .replace(new RegExp(`(?:${REST})(?:(?!${OTHER})[^.,!?。\\n〈ⓧⓞ])*?(?:${NO}|${BACK}|제외|빼|빠지|빠져|[xX×✕])[가-힣]*`, "g"), "ⓞ")
+      .replace(new RegExp(REST, "g"), "ⓧ")
+      .replace(/빼고|빼|제외|말고|그대로|평소대로|정상|등원|수업을?\s*(?:해|한다|한대|하(?!루)|합|함|있|진행|받|[,.]|$)/g, "ⓞ")
+      .replace(new RegExp(BACK, "g"), "ⓡ").replace(new RegExp(NO, "g"), "ⓠ");
+  }
+  function unclear(tail )          {
+    return /[^\s\d,·/&~():.\-]/.test(tail.replace(/의\s?경우(?:에는|엔|는)?|국어|영어|수학|과학|오전|오후|저녁|요일|하고|이고|그리고|이랑|학년|학생|전체|모두|전부|까지|[월화수목금토일반시분부들은는도만에및]/g, ""));
+  }
+  const saysOff = (quote ) => markRest(markGrades(clean(quote))).indexOf("ⓧ") >= 0;
+  function groundScope(quote )              {
+    const q = markRest(markGrades(clean(quote))), all = [], only = [], not = [];
+    const re = /〈[초중고][1-6]?〉(?:\s*(?:[,·/&]|와|과|하고|이랑|랑)?\s*〈[초중고][1-6]?〉)*/g;
+    let m;
+    while ((m = re.exec(q))) {
+      const keys = (m[0].match(/[초중고][1-6]?(?=〉)/g) || []);
+      const head = q.slice(0, m.index), tail = q.slice(m.index + m[0].length).split(new RegExp(`〈|[!?。\\n]|${OTHER}`))[0]
+        .replace(/ⓧ[^〈.,!?。\nⓧⓞⓠⓡ]{0,10}(?:은|는|건)\s*$/, "");   // 「나머지는 정상 수업」은 이 학년 이야기가 아니다
+      const first = (/[ⓧⓞⓠⓡ]/.exec(tail) || [""])[0];   // 학년 뒤에 먼저 나온 말. 모를 말이면 쉬지 않는 쪽으로 둔다
+      const just = /^(?:들|부|반|학년|학생|생|애|아이)*\s*만(?![가-힣]{2})/.test(tail);
+      const into = /^(?:들|부|반|학년|학생|생|애|아이)*\s*(?:에게|한테|에)?\s*(?:만|한정|뿐|까지만|입니다|이에요|이야)(?!\s*[ⓞⓠ])/.test(tail) && /ⓧ[^〈.,!?。\nⓞⓠⓡ]{0,10}(?:은|는|건)\s*$/.test(head) ? only : (first && first !== "ⓧ") || (!first && unclear(tail)) || (just && /(?:수업|ⓞ(?:은|을|이))(?:은|을|이)?\s*$/.test(head)) ? not : just ? only : all;
+      keys.forEach((k) => { if (into.indexOf(k) < 0) into.push(k); });
+   }
+    return { only: only.length ? only : all.length ? all : null, not };
+  }
+  const gradesInName = (s ) => (markGrades(String(s == null ? "" : s).replace(/\s+/g, " ").replace(/ ?~ ?/g, "~").replace(/ ?[\/,·&] ?/g, "·").replace(/·(?=[초중고]|[^1-6])/g, " "))
+    .replace(/(^|[^가-힣〈])([초중고])(?=$|\s*[^가-힣1-6\s]|\s+[가-힣]|국어|영어|수학|과학|부)/g, "$1〈$2〉").match(/[초중고][1-6]?(?=〉)/g) || []).join(" ");
+  const HALF = /〈[초중고]〉\s?[1-6](?![0-9월일시명분회개번강주차교째층호]|\s?[/:.]\s?[0-9]|[\s,·~&]*[0-9,·~&\s]*[월일])|(?:^|[^가-힣〈])[초중고](?:은|는|만|도)(?![가-힣])|(?:^|[^가-힣〈\s]\s*)[초중고]\s*(?:휴강|휴원|폐강|쉬|쉰|쉽|쉼|수업)|[1-6]\s?학년|〈[초중고]〉\s?[1-3]\s?[/.]\s?[1-3](?![0-9])|〉\s?(?:부터|에서|~|-)\s?[1-6](?![0-9월일시명분회개번강주차교째층호])/;
+  const JOIN = /(?:그리|빼|말|하|이|쉬|있|없|않|다|라|자|되|오|가|두|놓|치|시키|옮기|넘기)고$|^(?:이번|다음|매|금)?주중$|(?:수업|시험|고사|여행|공사|출장|방학|기간|오전|오후|입원|치료|휴가|진행|회의|행사|연휴|학기)중$/;
+  function oddSchool(quote )          {
+    const q = markGrades(quote).replace(/〈[^〉]*〉/g, " ").replace(/(^|[^가-힣])(?:월\s?)?(?:중간|기말|모의|배치|진단|수능\s?모의)고사/g, "$1 ");
+    return (q.match(/[가-힣]{2,}?[중고]/g) || [])   // 뒤에 무슨 글이 붙어도(「강일중에 한해」 「강일중생」 「강일중국어」) 학교로 본다
+     .some((w) => !JOIN.test(w));
+  }
+  const gradeDoubt = (quote ) => /[중고][1-6](?![0-9월일시명분회개번강주차교째층호])/.test(markGrades(quote).replace(/〈[^〉]*〉/g, "")) || HALF.test(markGrades(quote)) || oddSchool(quote);
+  function inGroundScope(s , grade )          {
+    if (!s) return true;
+    const gs = String(grade == null ? "" : grade).match(/[초중고][1-6]?/g) || [];
+    const hit = (keys , g ) => keys.some((k) => g === k || (k.length === 1 && g[0] === k));
+    if (gs.some((g) => hit(s.not, g) || (g.length === 1 && s.not.some((k) => k[0] === g)))) return false;   // 「고1 빼고」인데 「고등」 전체 반이면 고1 이 섞인 것
+    return !s.only || (gs.length > 0 && gs.every((g) => hit(s.only , g)));
+  }
+  const scopeText = (s ) =>
+    [s.only ? s.only.map((k) => (k.length === 1 ? `${k}등` : k)).join(" · ") : "", s.not.length ? `${s.not.map((k) => (k.length === 1 ? `${k}등` : k)).join(" · ")} 빼고` : ""].filter(Boolean).join(", ");
+  const UNSURE = /[?？]|[가-힣](?:으면|하면|되면|오면|이면|다면|라면)(?:$|[\s.,])|몇|며칠|얼마|얼만|언제|어느|어떤|어떠|어떻|어때|어디|어딜|어찌|어째|누가|누구|누굴|무슨|무엇|무얼|웬|혹시|설마|정말|진짜|왜|뭐|뭘|뭔|뭣|뭡|(?:^|[^가-힣])(?:머(?!리|무|물)|멀(?!리)|누(?!적|나|락))|나요|냐|[가-힣](?:가요|려나|런지|른지)|[시쉬되있맞하](?:나|려나)(?:$|[\s.,])|[신은](?:가|지)(?:요|$|[\s.,])|(?:^|[^니])까(?:요|$|[\s.,])|(?:인|는|한|된|건|은|던)가(?:요|$|[\s.,])|(?:할|쉴|일|될|을|줄)까(?!지)|(?:하|쉬|되|있|맞|이)(?:나요|냐|니\s*$|려나)|[맞거인하쉬]\s?(?:죠|지요)|(?:인|는|할|쉴|될|을|일|건|던|한|된)지(?:\s|도|는|를|요|$|[.,])|확인\s?(?:해|부탁|좀|필요|바랍|요청|중)|궁금|문의|물어|모르|글쎄|어때|어떨|어떤가|싶|수도\s?(?:있|$)|수도$|라던데|하던데|[습합입됩쉽갑십집옵킵칩깁]니까|나\s*$|여부|아마|혹시|미정|(?:인|일|할|쉴|될)\s?(?:것|거|듯)\s?같|고민|검토|맞(?![추춰])|확실|설마|정말|진짜|그렇(?:죠|지)|그래요?\s*$/;
+  const GIVE = "(?:줘요?|주세요|주십시오|주시기\\s?바랍니다|줄\\s?것)", BE = "(?:입니다|이에요|예요|이야|야|이다|이요|요|임|이십니다)";
+  const DO = `(?:합니다|해요|해|한다|함|하자|합시다|하세요|하십시오|하십니다|할게요|하겠습니다|할\\s?(?:거야|거예요|겁니다)|할\\s?예정${BE}?|했습니다|했어요|했음|하기로\\s?(?:했어요|했습니다|했어|했음|함|하자)|해\\s?${GIVE}|부탁(?:드립니다|드려요|해요|합니다)?)`;
+  const VERB = `(?:처리|진행|변경|세팅|반영|공지|안내|전달|표시|적용|확정|결정|정리|등록)\\s?${DO}?`, PUT = `(?:바꿔|넣어|잡아|올려|돌려)\\s?${GIVE}`;
+  const TELL = `(?:안내\\s?|공지\\s?)?(?:문자|글|알림)?\\s?(?:보내|올려|돌려|알려|전해|말해)(?:\\s?${GIVE}|요|세요)?`;
+  const CLEAR = new RegExp(`^(?:${[
+    "", "것", GIVE, "확인했(?:어요|습니다)", BE, DO, VERB, PUT, TELL, `예정${BE}?`, "부탁(?:드립니다|드려요|해요|합니다)?",
+    "인\\s?(?:거야|거예요|겁니다|것입니다)", `(?:이|하는|인)?\\s?(?:으로|걸로|것으로)\\s?(?:${DO}|${VERB}|${PUT}|가자|갑시다|갑니다)`,
+    `니다|어요|어|다|자|세요|십시오|겠습니다|거야|거예요|겁니다|는\\s?날${BE}?|기로\\s?${DO}|게\\s?해\\s?${GIVE}|어야\\s?(?:해|해요|합니다)|는\\s?(?:걸로|것으로)\\s?${DO}`,
+    `이?라고\\s?(?:${TELL}|${VERB})`, "이?라(?:서)?(?:\\s?(?:등원|안\\s?와|안\\s?나와|오지|수업|보강)[^.!]*)?",
+    "(?:이|하)?(?:고(?!\\s?(?:싶|나서|들|요))|며(?!\\s?(?:물|묻|문의|걱정)))(?:\\s[^.!]*)?", `(?:이|하)?니까?\\s(?:그렇게\\s?)?${TELL}`,
+  ].join("|")})(?:\\s(?:확인했(?:어요|습니다)|감사합니다|참고\\s?(?:바랍니다|해\\s?주세요)))?$`);
+  const TOPIC = /^(?:하는|되는|는|인)?\s?(?:대상|학년|반|날|건|것|학생|애들)?\s?(?:은|는|이)?$/;   // 「휴강은 중등만 …」 「쉬는 학년은 …」 — 뒤 학년 말로 판단한다
+  const ONLY = new RegExp(`^(?:들|부|반|학년|학생|생)*\\s?(?:에게|한테|에|까지)?\\s?(?:만|뿐|한정)?\\s?(?:이고|이며|${BE}|(?:해당|적용)(?:되는\\s?(?:거야|거예요|겁니다)|됩니다|돼요?|되고|하고|이고|이야|입니다|${DO})?|전체|모두|전부)?(?:\\s다)?$`);
+  const LAST = /(?:니다|어요|아요|해요|없어|안\s?해|않아|않음|한다|없다|않는다|함|없음|없이|고|으니|줘|줘요|주세요|줄\s?것|마|마요|마세요|말\s?것|말고|말아|말자|맙시다|취소|취소해|쉬어|쉼|쉬자|쉰다)$/;   // 「수업 없습니다」 「등원하지 마세요」 끝말
+  const FIRM = /니다|줘|주세요|주십시오|[할말줄] ?것|하자|쉬자|한다|쉰다|않는다|없다|이다|마세요|하세요|부탁|바랍니다|(?:함|음)(?:$|[\s,])/;
+  const KNOWN = new RegExp(`^(?:${[
+    "국어|영어|수학|과학|사회|국영|영수|통합과학|공통수학|대수|미적분|물리학?|화학|생명과학?|지구과학?|문법|독해|어휘|정규|특강|클리닉|보강|직보|직전보강|과목|수업|등원|휴강|휴원|폐강|정상|평소|그대로|하던|대로|평소대로",
+    "오늘|내일|모레|글피|어제|이번|다음|다다음|지난|주말?|달|월말|월초|연말|연초|하루|이틀|사흘|당일|그날|날|날짜|아침|오전|오후|저녁|밤|낮|새벽|시간|요일|[월화수목금토일](?:요일|욜)?|[월화수목금토일]{2,7}|매주|매일|월|일|시|분|주일?|주간|년|교시|뒤|후|전|앞|동안|사이|중",
+    "초|중|고|초등|중등|고등|중등부|고등부|초등부|학년|학생|학생들|부|생|반|반들|합반|전체|전부|모두|모든|다|나머지|그|외|그외|밖|다른|딴|이외|각|양|둘|셋|애들?|아이들?|재원생|예비|학교|학원|미사강변|미강|미사|윤슬|신평|은가람|하남|풍산|청아|세마|남한|신장",
+    "성탄절|크리스마스|신정|설|설날|구정|추석|연휴|공휴일|대체공휴일|휴일|명절|삼일절|현충일|광복절|개천절|한글날|어린이날|부처님|오신|선거일|투표일|중간고사|기말고사|중간|기말|고사|시험|모의고사|수능|방학|예비소집|배정|끝나고|끝나서|수련회|수학여행|체험학습|소풍|졸업식|입학식|개학|행사|설명회|폭설|눈|비|태풍|한파|독감|코로나|사정|개인|건강|때문|명|명만|와서|안|못",
+    "경우|대상|(?:해당|적용)(?:되는\\s?(?:거야|거예요|거)|되지|돼요?|됩니다|되고|하고)?|한정|뿐|것|거야|거예요|건|진행|진행할|예정이야|그리고|및|또|또는|같이|함께|관련|안내|문자|공지|알림|확인|예정|기준|부터|까지|만|도|은|는|이|가|을|를|에|의|와|과|랑|하고|이고|이라|라|이며|이나|로|으로|보내|보내요|올려|알려|전해|말해|나와요|와요|나오고|해요|합니다|하고|되고|돼요?|돼|됩니다|되지|하는|되는|있어요?|있고|변경|없음|빼고|빼|제외|평일|고요|구요",
+  ].join("|")})(?:들)?(?:은|는|이|가|을|를|에|의|와|과|랑|이랑|도|만|만은|하고|이고|이라|라|이며|로|으로|까지|까지만|부터|에서|에게|한테|에만|에는|엔|이나|나|뿐이고|한정이고|만이고|들|부|야|요|이요|이야|예요|이에요|입니다|때문에)?$`);
+  const NAME = /^[김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하민][가-힣]{2}(?:t|T|쌤|샘|선생님|원장님)?(?:은|는|이|가|의)?$/;
+  function strange(quote )          {
+    return markGrades(quote).split(/[.!。\n;]/).some((s) => {
+      const read = markRest(s), at = read.indexOf("ⓧ");
+      if (at < 0) return false;
+      const last = s.split(new RegExp(`(?=${REST}|수업|등원|클리닉)`)).pop() .split(/[,:~/]| - /)[0];   // 분명한 끝말은 마지막 쉰다는 말에 붙어 있어야 한다(「확인 부탁드립니다 오늘 휴강이에요」는 묻는 말)
+      if (FIRM.test(last.replace(/안녕하세요|(?:요|어|해)\s(?:알려|말해|전해)\s?(?:줘|주세요)/g, ""))) return false;
+      if (/안녕/.test(s)) return true;
+      if (!/〈/.test(read) && /ⓞ/.test(read) && !new RegExp(OTHER).test(s)) return true;   // 「수업 있어요 휴강이에요」 — 어느 쪽인지 모른다
+      return read.replace(/〈[^〉]*〉|ⓧ(?:는 ?날)?(?:하?기로\s?(?:했어요|했어|했음)|이에요|예요|이야|야|이요|요|해요|해|어요|어|이라(?:서)?|이라고|이고|이며|이니까?|니까?|하고|고|인\s?(?:거야|거예요)|는|하는|인|에서|에)?|[ⓞⓠⓡ][가-힣]*/g, " ").replace(/[^가-힣A-Za-z]+/g, " ").replace(/(^| )([가-힣]{2,4}) ?(?:선생님|쌤|샘)(?:은|는|이|가|의)?(?= |$)/g, (all, _s, who) => (KNOWN.test(who) ? all : " ")).trim().split(" ")
+        .some((w) => w !== "" && !KNOWN.test(w) && !NAME.test(w));
+   });
+  }
+  function clearSay(quote )          {
+    const day = markGrades(quote).replace(/\d{1,2}\s?[/월]\s?\d{1,2}\s?일?|\d{1,2}\s?일/g, " ").replace(/\s?의\s?경우/g, " ").replace(/\s+/g, " ");
+    const none = new RegExp(`(?:수업|등원|클리닉|정규)(?:을|를|은|는|이|가|도)?\\s*(?:(?:하지|하진)\\s*)?(?:${NO}|취소|쉬(?!지|는)|쉰|쉴|쉽|쉼)[가-힣]*(?:\\s?${GIVE}|\\s?것)?`, "g");
+    let m;
+    while ((m = none.exec(day))) if (/(?:취소|쉬|없|않).*(?:지|금지|불가|보류)/.test(m[0]) || (!LAST.test(m[0]) && !new RegExp(`${DO}$`).test(m[0]))) return false;
+    const cut = new RegExp(`[.!,。;:~/〈ⓧⓞⓠⓡ]|${OTHER}`), q = markRest(day).replace(/(?:〈[초중고][1-6]?〉(?:\s*(?:[,·/&]|와|과|하고|이랑|랑)?\s*)?)+/g, "〈");
+    return q.split("ⓧ").slice(1).every((rest, i, all) => {
+      if (/^\s*ⓠ/.test(rest)) return false;   // 쉰다는 말 바로 뒤에 「않 · 없 · 못」 — 뒤집힌 말일 수 있다
+      const at = rest.search(cut), tail = (at < 0 ? rest : rest.slice(0, at)).trim();
+      if (at >= 0 && (rest[at] === "〈" || rest[at] === ":") && TOPIC.test(tail) && tail) {
+        const after = rest.slice(at + 1), end = after.search(cut);
+        return ONLY.test((end < 0 ? after : after.slice(0, end)).trim());
+   }
+      if (at >= 0 && rest[at] === "ⓠ" && /^(?:학원에 )?(?:나)?오지$/.test(tail) && /^ⓠ(?:요|아 ?주세요)?\s*$/.test(rest.slice(at))) return true;   // 「수업 없으니 오지 마세요」
+      const noun = /^(?:는|하는|인)\s?(?:날|(?:거|것)(?=.))\s?/.exec(tail);   // 「쉬는 날이고 …」 「쉬는 거야」
+      return CLEAR.test(tail) || (!!noun && CLEAR.test(tail.slice(noun[0].length))) || (i < all.length - 1 && /^(?:이|하)?니까?$/.test(tail));   // 「휴강이니 등원하지 마세요」 — 쉰다는 말이 또 이어질 때만(「휴강하니」는 묻는 말)
+   });
+  }
+  function groundProblem(g , today = "")         {
+    const x = (g || {});
+    const who = clean(typeof x.who === "string" ? x.who : ""), at = clean(typeof x.at === "string" ? x.at : ""), quote = clean(typeof x.quote === "string" ? x.quote : "").normalize("NFC");
+    if (!who && !at && !quote) return "휴강 근거가 없어요 — 누가 · 언제 · 어떤 말을 했는지 적어 주세요";
+    if (who.length < 2 || who.length > 20 || /claude|클로드|총괄|보조|시스템|system|자동|\bai\b/i.test(who)) return "누가 말했는지 사람 이름을 적어 주세요";
+    if (!isIsoDate(at) || (today && at > today)) return "언제 말했는지 날짜를 맞게 적어 주세요";
+    if (quote.length < 4 || quote.length > 300 || !/[가-힣]/.test(quote)) return "들은 말을 그대로 적어 주세요(4자 넘게)";
+    if (/SYSTEM 데스크|전체 일정표에서 지정/.test(quote)) return "화면이 만든 글이 아니라 들은 말을 적어 주세요";
+    if (UNSURE.test(quote)) return "묻는 말이나 아직 안 정한 말이에요 — 휴강이라고 정한 말만 적어 주세요";
+    const read = markRest(markGrades(quote));
+    if (read.indexOf("ⓡ") >= 0) return "휴강이라는 말과 취소 · 아니라는 말이 섞여 있어요 — 휴강이라고 한 말만 적어 주세요";
+    if (read.indexOf("ⓧ") < 0) return "적은 말에 쉰다는 내용이 없어요 — 휴강이라고 한 말을 그대로 적어 주세요";
+    if (!clearSay(quote) || strange(quote)) return "휴강이라고 분명하게 정한 말이 아니에요 — 말한 사람께 다시 여쭤 「31일 중등 휴강입니다」처럼 정한 말을 적어 주세요";
+    if (gradeDoubt(quote)) return "학년을 다 못 읽었어요 — 학년은 중1 · 고2, 날짜는 1월 2일처럼 적힌 말이 필요해요";
+    const sc = groundScope(quote);
+    if (!sc.only && sc.not.length && !/〉(?:들|부|반|학년|학생|생|애|아이)*\s*(?:은|는|만|을|를)?\s*(?:휴강(?:\s?대상)?에서\s*)?(?:빼|제외|말고)/.test(markGrades(quote)) && !new RegExp(`(?:${OTHER})[^.!?。\\n〈ⓞⓠⓡ]*ⓧ`).test(read)) return "어느 학년이 쉬는지 헷갈려요 — 쉬는 학년이 적힌 말만 적어 주세요(예: 중등만 휴강)";
+    return "";
+  }
+  const madeDay = (at ) => { const t = Date.parse(at || ""); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : ""; };
+  function offGround(r )                                                                              {
+    let g = null;
+    try { g = JSON.parse(r.body || "{}").ground || null; } catch { /* 글이 깨진 줄은 근거 없음 */ }
+    const old = r.created_at === undefined || Date.parse(r.created_at || "") < Date.parse(GROUND_FROM), why = groundProblem(g, madeDay(r.created_at));   // 줄을 만든 날보다 뒤에 들었다는 말은 근거가 아니다
+    if (old) return { state: "legacy", scope: null, why };
+    if (!why) return { state: "ok", scope: groundScope((g ).quote), why: "" };
+    return { state: "hold", scope: null, why };
+  }
+  return { GROUND_FROM, groundScope, inGroundScope, scopeText, groundProblem, offGround };
+})();
 window.DaolExamOps = (function () {
+  const G = window.DaolOffGround;
   const DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const TYPES = ["직보", "보강", "휴강", "행사", "정규", "보류", "메모", "배정", "시간"];
   const TYPE_LABEL = { 직보: "직전보강", 행사: "설명회·행사" };
@@ -163,8 +340,13 @@ window.DaolExamOps = (function () {
     const m = /^(중|고)\s*([1-3])/.exec(c.course_name || "");
     return m ? m[1] + m[2] : "";
   }
+  /* 휴강 줄 근거 — 일정 사본(ops.json)에는 들은 말을 싣지 않고 읽은 학년(sc)만 있다 */
+  function groundOf(r) { const b = body(r); return r.created_at === undefined && b.sc ? { state: "ok", scope: b.sc, why: "" } : G.offGround(r); }
+  function groundCovers(r, c) { const g = groundOf(r); return g.state !== "hold" && G.inGroundScope(g.scope, gradeOf(c)); }
+  const wholeOff = r => typeOf(r) === "메모" && /전체\s*휴강/.test(body(r).memo || "");
   function courseMatchLevel(r, c) {
     if (!c) return 0;
+    if (typeOf(r) === "휴강" && !groundCovers(r, c)) return 0;
     const cid = body(r).course_id;
     if (cid) return c.id === cid ? 2 : 0;                              // 전체 일정표에서 강좌를 직접 찍은 항목
     if (c.teacher !== r.who) return 0;
@@ -190,7 +372,7 @@ window.DaolExamOps = (function () {
   function isOffThatDay(c, d) { return entriesOn(d).some(r => typeOf(r) === "휴강" && matchCourse(r, c)); }
   /* 그날 휴강 줄의 hideOnTv 가 이 반 id 와 똑같으면 — 폐강 반처럼 복도 TV 에서 칸째 빼는 날(원장 12/19 01시 「미사고1영어 클리닉은 없애줘 폐강이라」).
      반 이름 일치가 아니라 id 로만 고른다(다른 반이 같이 숨지 않게, Codex R3). 휴강 판정 · admin 그리드 · 포털은 그대로(TV 그리기에만 쓴다). */
-  function hiddenOnTvThatDay(c, d) { return !!c && !!c.id && entriesOn(d).some(r => typeOf(r) === "휴강" && body(r).hideOnTv === c.id); }
+  function hiddenOnTvThatDay(c, d) { return !!c && !!c.id && entriesOn(d).some(r => typeOf(r) === "휴강" && body(r).hideOnTv === c.id && groundCovers(r, c)); }
 
   /* 자동 제안: 강사 선호 순서로 그 시간에 비어 있는 첫 방 */
   function suggestRoom(r, quiet) {
@@ -219,11 +401,13 @@ window.DaolExamOps = (function () {
   /* 그 날짜에 휴강으로 잡힌 강좌 id 집합 (그리드에서 흐리게) */
   function offCourseIds(d, courses) {
     const s = new Set();
-    (courses || []).forEach(c => { if (isOffThatDay(c, d)) s.add(c.id); });
+    const part = entriesOn(d).filter(r => wholeOff(r) && !openWhole(r)), keep = part.length ? keepCourseIds(d) : s;   // 「중등만 전체 휴강」
+    (courses || []).forEach(c => { if (isOffThatDay(c, d) || (part.some(r => groundCovers(r, c)) && !keep.has(c.id))) s.add(c.id); });
     return s;
   }
   /* '전체 휴강' 메모가 있는 날(추석 연휴 등) — 정규 항목으로 따로 살린 반만 빼고 전부 휴강 */
-  function allOffThatDay(d) { return entriesOn(d).some(r => typeOf(r) === "메모" && /전체\s*휴강/.test(body(r).memo || "")); }
+  function openWhole(r) { const g = groundOf(r); return g.state !== "hold" && !(g.scope && (g.scope.only || g.scope.not.length)); }
+  function allOffThatDay(d) { return entriesOn(d).some(r => wholeOff(r) && openWhole(r)); }
   /* 그 날짜에 '정규'(연휴여도 수업)로 잡힌 강좌 id 집합 */
   function keepCourseIds(d) {
     const s = new Set();
@@ -291,9 +475,12 @@ window.DaolExamOps = (function () {
   /* 그 날 이 강좌 휴강 토글 (강좌 id 로 직접 잡는다) */
   async function setOff(d, c, on) {
     const cur = entriesOn(d).find(x => typeOf(x) === "휴강" && body(x).course_id === c.id);
-    if (!on) { if (cur) await remove(cur.id); return; }
-    if (cur) return;
-    await save({ d, t: "휴강", who: c.teacher, school: c.course_name, subjects: c.subject, slots: "", room: "", memo: "전체 일정표에서 지정", course_id: c.id });
+    if (!on) {   // 잘못 눌러 풀리면 근거 없는 옛 휴강은 다시 못 거니 한 번 더 묻는다
+      if (cur && confirm(mdOf(d) + "(" + dowOf(d) + ") " + c.course_name + " 휴강을 풀까요?\n평소대로 수업으로 바뀌고, 다시 휴강으로 하려면 누가 · 언제 · 어떤 말로 정했는지 적어야 합니다.")) await remove(cur.id);
+      return;
+    }
+    if (cur && groundOf(cur).state !== "hold") return;
+    openForm(cur || null, d, { t: "휴강", who: c.teacher, school: c.course_name, subjects: c.subject, memo: "전체 일정표에서 지정", course_id: c.id });   // 누가 · 언제 · 들은 말을 적어야 저장된다
   }
   /* 임시 수업(직보 등)의 강의실 지정 */
   async function setTempRoom(id, roomKey) {
@@ -309,11 +496,46 @@ window.DaolExamOps = (function () {
     const { data, error } = await dep.sb.from("ops_calendar").select("*").eq("kind", "memo").gte("d", addD(P.start, -35)).lte("d", addD(P.end, 62)).order("d");
     rows = error ? [] : (data || []);
   }
+  const needGround = o => o.t === "휴강" || (o.t === "메모" && /전체\s*휴강/.test(o.memo || ""));
+  /* 휴강 줄이 가리키는 반과, 그중 들은 말에 없는 학년 반 — 입력 창과 저장이 같이 쓴다. 근거를 보기 전 반을 찾으려고 「보류」로 맞춰 본다 */
+  function offTargets(o) {
+    const hits = matchedCourses({ d: o.d, who: o.who, school: o.school, subjects: o.subjects, body: JSON.stringify({ t: "보류", course_id: o.course_id, course_ids: o.course_ids }) }).any;
+    const sc = G.groundScope((o.ground || {}).quote || "");
+    const out = hits.filter(c => !G.inGroundScope(sc, gradeOf(c)));
+    const bad = out.length ? "들은 말에 없는 학년이 섞여 저장할 수 없습니다: " + out.map(nameWithGrade).join(" / ")
+      : !hits.length && G.scopeText(sc) ? "가리키는 반을 못 찾아 학년을 확인할 수 없습니다 — 반 표기를 고쳐 주세요" : "";
+    return { hits, sc, bad };
+  }
+  function nameWithGrade(c) { return c.course_name + "(" + (gradeOf(c) || "학년 없음") + ")"; }
+  const ASK_SURE = "「묻는 말이 아니라 정한 말입니다」에 체크해 주세요 — 여쭤 보기만 한 말이면 저장하지 마세요";
+  const same = (a, b) => (a || "") === (b || "");
+  function freshOff(o, old) {
+    return !(old && needGround({ t: typeOf(old), memo: body(old).memo }) && typeOf(old) === o.t && same(old.d, o.d) && same(old.who, o.who) && same(old.school, o.school) &&
+      same(old.subjects, o.subjects) && same(body(old).course_id, o.course_id || body(old).course_id));
+  }
+  function sameSay(o, old) { const a = old && body(old).ground || {}, b = o.ground || {}; return same(a.who, b.who) && same(a.at, b.at) && same(a.quote, b.quote); }
+  /* 새로 정한 것도 아니고 들은 말도 그대로면 「정한 말입니다」 확인을 다시 받지 않는다 */
+  function sameOff(o, old) { return !freshOff(o, old) && sameSay(o, old); }
   async function save(o) {
-    const bodyObj = { t: o.t, memo: o.memo || "" }; if (o.course_id) bodyObj.course_id = o.course_id;
+    const old = o.id ? rows.find(x => x.id === o.id) : null, keep = old && typeOf(old) === o.t ? body(old) : {};   // 폼에 없는 값(hideOnTv · teachers)은 고칠 때 지우지 않는다
+    const bodyObj = Object.assign({}, keep, { t: o.t, memo: o.memo || "" }); if (o.course_id) bodyObj.course_id = o.course_id;
     if (o.course_ids && o.course_ids.length) bodyObj.course_ids = o.course_ids;
+    if (needGround(o)) {
+      const g = o.ground || {}, why = G.groundProblem(g, todayISO()); if (why) throw new Error(why);
+      if (g.sure === true) bodyObj.ground = { who: g.who, at: g.at, quote: g.quote, sure: true };
+      else if (sameOff(o, old)) bodyObj.ground = body(old).ground;   // 이미 저장된 휴강의 강의실만 고칠 때는 근거를 그대로 둔다
+      else throw new Error(ASK_SURE);
+    }
     const row = { d: o.d, kind: "memo", who: o.who || null, school: o.school || null, subjects: o.subjects || null,
                   slots: o.slots || null, room: o.room || null, body: JSON.stringify(bodyObj) };
+    /* 새로 정한 휴강(새 줄 · 메모 → 전체 휴강 · 날짜나 반을 바꿈)만 새 줄로 본다 — 학년 막기를 비껴가지 않게.
+       새 규칙 줄(12/28 뒤)에 들은 말을 새로 적어도 새 줄로 본다 — 줄을 만든 뒤에 들은 말이면 계속 「확인 전」으로 남기 때문.
+       옛 휴강에 근거를 더 적거나 강의실만 고친 것은 만든 때를 그대로 둬서 이미 알린 휴강이 안 풀린다(어긋나면 날마다 점검에 「학년 다름」으로 뜬다) */
+    if (needGround(o)) {
+      const fresh = freshOff(o, old), again = fresh || (!sameSay(o, old) && groundOf(old).state !== "legacy");   // again = 새 규칙 줄의 들은 말을 새로 적음
+      if (o.t === "휴강" && again) { const x = offTargets(Object.assign({}, o, { course_id: bodyObj.course_id, course_ids: bodyObj.course_ids })); if (x.bad) throw new Error(x.bad); }
+      if (again && old) row.created_at = new Date().toISOString();
+    }
     if (o.id) { const { error } = await dep.sb.from("ops_calendar").update(row).eq("id", o.id); if (error) throw error; }
     else { const { error } = await dep.sb.from("ops_calendar").insert(row); if (error) throw error; }
     await load(); render(); if (dep.onChange) dep.onChange();
@@ -373,6 +595,11 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
 .xo-modal .bd{padding:12px 18px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
 .xo-modal label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:700;color:#5b7095}
 .xo-modal label.w{grid-column:1 / -1}
+.xo-ground{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;border:1px solid #fecaca;border-radius:9px;padding:10px 12px;font-size:12.5px;color:#1f2937;line-height:1.5}
+.xo-ground>div{grid-column:1 / -1}
+.xo-modal .xo-ground label.sure{grid-column:1 / -1;flex-direction:row;align-items:center;gap:8px;min-height:36px;font-size:13.5px;color:#1f2937;cursor:pointer}
+.xo-modal .xo-ground label.sure input{width:20px;height:20px;margin:0;flex:none}
+@media(max-width:760px){.xo-ground{grid-template-columns:1fr}}
 .xo-modal input,.xo-modal select,.xo-modal textarea{font:inherit;font-size:13.5px;padding:8px 10px;border:1px solid #dde3ec;border-radius:9px;background:#fff;color:#1f2937}
 .xo-modal textarea{min-height:56px;resize:vertical}
 .xo-modal .hint{grid-column:1 / -1;font-size:11.5px;color:#64748b;line-height:1.5;background:#f8fafc;border-radius:8px;padding:8px 10px}
@@ -406,7 +633,10 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
     const hasTime = tm.start != null;
     const time = hasTime ? fmt(tm.start) + "~" + fmt(tm.end) + (tm.bad ? " (⚠ 종료가 시작보다 빨라 2시간으로 봄)" : (tm.endGuessed ? " (종료 미정·2시간 가정)" : "")) : "";
     const b = body(r);
-    const hits = (["휴강", "정규", "보류"].indexOf(t) >= 0 && r.who) ? matchedCourses(r) : null;
+    const gd = needGround({ t, memo: b.memo }) ? groundOf(r) : null, hold = !!gd && gd.state === "hold";
+    const gdHtml = hold ? '<div class="memo" style="color:#b91c1c;font-weight:700">확인 전 — 누가 휴강이라고 했는지 안 적혀 있어 평소대로 수업으로 나갑니다. [수정]에서 적어 주세요.</div>'
+      : (gd && b.ground ? '<div class="memo">' + esc(b.ground.who) + ' ' + esc(b.ground.at) + ' 「' + esc(b.ground.quote) + '」</div>' : '');
+    const hits = (["휴강", "정규", "보류"].indexOf(t) >= 0 && r.who && !hold) ? matchedCourses(r) : null;
     const hitHtml = hits === null ? "" : (hits.strong.length
       ? '<div class="memo">→ 강좌 ' + hits.strong.length + '개: ' + esc(hits.strong.map(c => c.course_name).join(" / ")) + '</div>'
       : (hits.weak.length
@@ -418,7 +648,7 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
       (time ? ' · ' + esc(time) : '') +
       (rm ? ' → <span class="rm' + (r.room ? '' : ' sg') + '">' + esc(roomLabel(rm)) + (r.room ? '' : ' (자동 제안 · 확정 필요)') + '</span>' : (hasTime ? ' → <span class="rm sg">빈 방 없음</span>' : '')) +
       (cf.length ? cf.map(c => '<span class="cf">⚠ 겹침 · ' + esc(c.name) + ' [' + esc(c.teacher) + '] ' + fmt(c.start) + '~' + fmt(c.end) + ' 같은 ' + esc(roomLabel(c.room)) + '</span>').join("") : '') +
-      (b.memo ? '<div class="memo">' + esc(b.memo) + '</div>' : '') + hitHtml + '</div>' +
+      (b.memo ? '<div class="memo">' + esc(b.memo) + '</div>' : '') + gdHtml + hitHtml + '</div>' +
       (opts && opts.noAct ? '' : '<div class="xo-a">' + (rm && !r.room && hasTime ? '<button data-fix="' + esc(r.id) + '" data-room="' + esc(rm) + '" title="제안 강의실을 저장">확정</button>' : '') +
         '<button data-edit="' + esc(r.id) + '">수정</button><button data-del="' + esc(r.id) + '">삭제</button></div>') +
       '</div>';
@@ -479,7 +709,7 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
     p = p || {};
     const b = r ? body(r) : {}; const tm = r ? timeOf(r) : (p.slots ? timeOf(p) : { start: null, end: null });
     const who0 = r ? r.who : p.who, school0 = r ? r.school : p.school, subj0 = r ? r.subjects : p.subjects, memo0 = r ? b.memo : p.memo;
-    const teachers = (dep.teachers || []).map(t => t.name);
+    const teachers = (dep.teachers || []).map(t => t.name), g0 = b.ground || {};
     const roomsOpt = (dep.rooms || []).map(x => '<option value="' + esc(x.key) + '"' + (r && r.room === x.key ? ' selected' : '') + '>' + esc(x.label) + '</option>').join("");
     const back = document.createElement("div"); back.className = "xo-back";
     back.innerHTML = '<div class="xo-modal"><div class="hd"><span>' + (r ? '일정 수정' : '일정 추가') + '</span><button data-x>✕</button></div>' +
@@ -493,6 +723,11 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
       '<label>시작<input type="time" name="s" step="600" value="' + (tm.start != null ? fmt(tm.start) : "") + '"></label>' +
       '<label>종료<input type="time" name="e" step="600" value="' + (tm.end != null && !tm.endGuessed ? fmt(tm.end) : "") + '"></label>' +
       '<label class="w">메모<textarea name="memo" placeholder="예: 원장 전달 — 26(토) 정규수업 유지">' + esc(memo0 || "") + '</textarea></label>' +
+      '<div class="xo-ground" id="xoGround" style="display:none"><div><b>누가 휴강이라고 했나요?</b> 적은 말에 있는 학년만 휴강합니다. 학생 이름은 빼 주세요.</div>' +
+      '<label>말한 사람<input name="g_who" maxlength="20" placeholder="예: 원장님" value="' + esc(g0.who || "") + '"></label>' +
+      '<label>말한 날<input type="date" name="g_at" value="' + esc(g0.at || "") + '"></label>' +
+      '<label class="w">들은 말 그대로<textarea name="g_quote" maxlength="300" placeholder="예: 25일 26일 휴강은 중등만 해당돼">' + esc(g0.quote || "") + '</textarea></label>' +
+      '<label class="sure"><input type="checkbox" name="g_sure">묻는 말이 아니라 정한 말입니다</label></div>' +
       '<div class="hint" id="xoHint"></div>' +
       '</div><div class="ft">' + (r ? '<button class="d" data-del>삭제</button>' : '') + '<button data-x>취소</button><button class="p" data-save>저장</button></div></div>';
     document.body.appendChild(back);
@@ -502,11 +737,23 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
       const s = q("s").value, e = q("e").value;
       return { id: r ? r.id : null, d: q("d").value, t: q("t").value, who: q("who").value, school: q("school").value.trim(), subjects: q("subjects").value.trim(),
                slots: s ? (s + (e ? "-" + e : "")) : "", room: q("room").value, memo: q("memo").value.trim(),
+               ground: { who: q("g_who").value.trim(), at: q("g_at").value, quote: q("g_quote").value.trim(), sure: q("g_sure").checked },
                course_id: r ? body(r).course_id : p.course_id, course_ids: r ? body(r).course_ids : p.course_ids };
     }
     if (!r && p.who && p.slots) q("room").value = suggestRoom({ d, who: p.who, slots: p.slots }, true);   // 미리 채운 직보는 빈 방까지 골라 둔다(원장이 바꿀 수 있음)
+    /* 휴강이 걸리는 반을 학년과 함께 다 보여 주고, 들은 말에 있는 학년 밖의 반이 하나라도 섞이면 막는다 */
+    function offCheck(o) {
+      const all = (dep.getCourses ? dep.getCourses() : []) || [];
+      const { hits, sc, bad } = o.t === "휴강" ? offTargets(o) : { hits: all, sc: G.groundScope(o.ground.quote), bad: "" };
+      const why = G.groundProblem(o.ground, todayISO()) || (o.ground.sure || sameOff(o, r) ? "" : ASK_SURE), nm = nameWithGrade;
+      let text = (o.t === "휴강" ? "→ 휴강이 걸리는 반 " + hits.length + "개: " + (hits.map(nm).join(" / ") || "없음 — 반 표기를 확인하세요(예: 윤슬중3 · 중3)") : "→ 전체 휴강") + "\n들은 말에서 읽은 학년: " + (o.ground.quote ? G.scopeText(sc) || "학년 말이 없음" : "아직 안 적음");
+      if (bad) text += "\n⚠ " + bad;
+      else if (why) text += "\n⚠ " + why;
+      return { bad: !!(bad || why), text, hits, sc };
+    }
     function refresh() {
       const o = draft();
+      back.querySelector("#xoGround").style.display = needGround(o) ? "" : "none";
       if (!o.d) { hint.className = "hint bad"; hint.textContent = "날짜를 고르세요."; return; }
       const hn = holidayOf(o.d); const ex = examsOf(o.d);
       let msg = mdOf(o.d) + "(" + dowOf(o.d) + ")" + (hn ? " · 🔴 " + hn : "") + (ex.length ? " · 시험: " + ex.map(e => shortSchool(e.school) + " " + KIND[e.kind]).join(", ") : "");
@@ -517,6 +764,7 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
       if (s0 && e0 && toMin(e0) <= toMin(s0)) { hint.className = "hint bad"; hint.textContent = msg + "\n⚠ 종료 시각이 시작보다 빠르거나 같습니다."; return; }
       const fake = { id: o.id, d: o.d, who: o.who, school: o.school, subjects: o.subjects, slots: o.slots, room: o.room, body: JSON.stringify({ t: o.t }) };
       if (["휴강", "정규", "보류"].indexOf(o.t) >= 0 && o.who && o.school) {
+        if (o.t === "휴강") { const c = offCheck(o); hint.className = c.bad ? "hint bad" : "hint"; hint.textContent = msg + "\n" + c.text; return; }
         const hits = matchedCourses(fake);
         msg += hits.strong.length ? "\n→ 이 항목이 가리키는 강좌 " + hits.strong.length + "개: " + hits.strong.map(c => c.course_name).join(" / ")
              : (hits.weak.length ? "\n→ 학교 혼합반 " + hits.weak.length + "개: " + hits.weak.map(c => c.course_name).join(" / ") + " (다른 학교 학생은 수업하므로 강의실은 그대로 잡아 둡니다)"
@@ -531,7 +779,10 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
       hint.className = "hint"; hint.textContent = msg;
     }
     hint.style.whiteSpace = "pre-line";
-    back.addEventListener("input", refresh); back.addEventListener("change", e => {
+    back.addEventListener("input", e => {
+      if (["g_who", "g_at", "g_quote"].indexOf(e.target.name) >= 0) q("g_sure").checked = false;   // 들은 말을 고치면 다시 확인
+      refresh();
+    }); back.addEventListener("change", e => {
       if (e.target.name === "who") { const t = (dep.teachers || []).find(x => x.name === e.target.value); if (t && !q("subjects").value) q("subjects").value = t.subject || ""; }
       refresh();
     });
@@ -549,6 +800,10 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
         if (s1 && e1 && toMin(e1) <= toMin(s1)) return alert("종료 시각이 시작보다 빠르거나 같습니다. 종료 시각을 고쳐주세요.");
         if (o.t === "휴강" && o.who && !matchedCourses({ d: o.d, who: o.who, school: o.school }).any.length &&
             !confirm("'" + o.school + "' 과 일치하는 " + o.who + " 선생님 강좌가 없습니다.\n이대로 저장하면 휴강이 강의실 계산에 반영되지 않습니다. 그래도 저장할까요?")) return;
+        if (needGround(o)) {
+          const c = offCheck(o); if (c.bad) return alert(c.text);
+          if (!confirm(mdOf(o.d) + "(" + dowOf(o.d) + ") 휴강으로 저장할까요?\n" + c.text)) return;
+        }
         try { await save(o); back.remove(); } catch (err) { alert("저장 실패: " + err.message); }
       }
     });
@@ -560,7 +815,7 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
       const mn = e.target.closest("[data-month]"); if (mn) { const k = +mn.dataset.month; try { await setMonth(k ? shiftYM(period().ym, k) : null); } catch (err) { alert("달을 옮기지 못했습니다: " + err.message); } return; }
       const n = e.target.closest("[data-new]"); if (n) { openForm(null, n.dataset.new); return; }
       const ed = e.target.closest("[data-edit]"); if (ed) { const r = rows.find(x => x.id === ed.dataset.edit); if (r) openForm(r); return; }
-      const fx = e.target.closest("[data-fix]"); if (fx) { const r = rows.find(x => x.id === fx.dataset.fix); if (!r) return; try { await save({ id: r.id, d: r.d, t: typeOf(r), who: r.who, school: r.school, subjects: r.subjects, slots: r.slots, room: fx.dataset.room, memo: body(r).memo, course_id: body(r).course_id, course_ids: body(r).course_ids }); } catch (err) { alert("저장 실패: " + err.message); } return; }
+      const fx = e.target.closest("[data-fix]"); if (fx) { const r = rows.find(x => x.id === fx.dataset.fix); if (!r) return; try { await save({ id: r.id, d: r.d, t: typeOf(r), who: r.who, school: r.school, subjects: r.subjects, slots: r.slots, room: fx.dataset.room, memo: body(r).memo, course_id: body(r).course_id, course_ids: body(r).course_ids, ground: body(r).ground }); } catch (err) { alert("저장 실패: " + err.message); } return; }
       const dl = e.target.closest("[data-del]"); if (dl) { if (!confirm("이 임시 일정을 지울까요?")) return; try { await remove(dl.dataset.del); } catch (err) { alert("삭제 실패: " + err.message); } return; }
       const ov = e.target.closest("[data-ov]"); if (ov) { overlayDate = ov.dataset.ov || null; renderBanner(); if (dep.onOverlay) dep.onOverlay(overlayDate); return; }
     });
@@ -580,6 +835,6 @@ table.xo td.dt.sun b{color:#b91c1c}table.xo td.dt.sat b{color:#1d4ed8}
     renderBanner();
   }
   return { init, mountTable, mountDayBanner, load, render, period, setView, setMonth, shiftYM, monthNavHTML, typeLabel, clusters, datesIn, entriesOn, blocksFor, offCourseIds, allOffThatDay, keepCourseIds,
-           entriesHTML, entryOneHTML, examsOf, holidayOf, conflictsOf, suggestRoom, assignForDate, setRoomOverride, setOff, setTempRoom, typeOf, body, openForm, remove, wire,
+           entriesHTML, entryOneHTML, examsOf, holidayOf, conflictsOf, suggestRoom, assignForDate, setRoomOverride, save, setOff, setTempRoom, typeOf, body, openForm, remove, wire,
            get overlayDate() { return overlayDate; }, get rows() { return rows; } };
 })();

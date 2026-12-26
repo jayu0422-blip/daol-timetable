@@ -88,6 +88,7 @@ textarea.open{background:#f0fdf4;border-color:#bbf7d0}
 <script src="config.js"></script>
 <script src="schedule-cal.js"></script>
 <script src="course-cal.js"></script>
+<script src="exam-ops.js"></script>
 <script>
 /* ── 기본 ── */
 const cfg = window.DAOL_CONFIG || {};
@@ -164,12 +165,12 @@ let OPS=[];
 async function loadOps(){
   OPS=[];
   if(!sb) return;
-  const {data} = await sb.from("ops_calendar").select("d,kind,who,school,subjects,slots,room,body").eq("kind","memo").eq("d",DAY);
+  const {data} = await sb.from("ops_calendar").select("d,kind,who,school,subjects,slots,room,body,created_at").eq("kind","memo").eq("d",DAY);
   OPS = data||[];
 }
 function opsItems(){
   return OPS.map(r=>{ let b={}; try{ b=JSON.parse(r.body||"{}")||{}; }catch(e){}
-    return { t:b.t||"메모", memo:b.memo||"", who:r.who, school:r.school, subjects:r.subjects, slots:r.slots, course_id:b.course_id };
+    return { t:b.t||"메모", memo:b.memo||"", who:r.who, school:r.school, subjects:r.subjects, slots:r.slots, course_id:b.course_id, off:window.DaolOffGround.offGround(r) };
   });
 }
 function buildList(){
@@ -179,7 +180,7 @@ function buildList(){
     if(!(c.course_name||"").trim()) return;
     if(TEACHER && c.teacher!==TEACHER) return;
     const kind = marksOf(c,ym)[DAY];
-    const offRow = ops.find(o=>o.t==="휴강" && o.course_id===c.id);
+    const offRow = ops.find(o=>o.t==="휴강" && o.course_id===c.id && o.off.state!=="hold" && window.DaolOffGround.inGroundScope(o.off.scope, c.grade));
     const memoRow = ops.find(o=>(o.t==="직보"||o.t==="보강"||o.t==="정규"||o.t==="보류") && o.course_id===c.id);
     if(!kind && !offRow && !memoRow) return;
     out.push({ id:"c:"+c.id, course_id:c.id, teacher:c.teacher, name:c.course_name, grade:c.grade,
