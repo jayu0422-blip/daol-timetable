@@ -1114,7 +1114,7 @@ function askPrev(d, key){   // d.other = 링크로 연 예약과 다른 학생�
   const b = $("dupBox"), close = () => { b.hidden = true; b.innerHTML = ""; };
   const go = `<button type="button" class="mbtn${d.other ? " line" : ""}" id="dupChange">${d.other ? esc(d.name) + " 학생 예약을 취소하고 바꾸기" : "새 시간으로 바꾸기"}</button>`;
   b.innerHTML = `<h2>${esc(d.list.map(x => x.when).join(", "))} 상담이 이미 잡혀 있습니다. 새 시간으로 바꾸시겠습니까?</h2><p>${esc(d.name)} 학생 예약입니다. `
-    + (d.other ? "지금 적으신 학생과 다르면 「따로 신청하기」를 눌러 주시기 바랍니다.</p>" : "상담 시간은 학생마다 한 번만 잡으실 수 있습니다. 바꾸시면 지금 고르신 시간을 먼저 예약한 다음 앞 예약을 취소합니다.</p>")
+    + (d.other ? "지금 적으신 학생과 다르면 「따로 신청하기」를 눌러 주시기 바랍니다.</p>" : "앞으로 남은 상담은 학생마다 하나만 잡으실 수 있습니다. 바꾸시면 지금 고르신 시간을 먼저 예약한 다음 앞 예약을 취소합니다.</p>")
     + (d.today ? `<p>${CG.CANCEL_NOTE}</p>` : "")
     + (d.other ? '<button type="button" class="mbtn" id="dupBoth">따로 신청하기</button>' + go : go + `<a class="mbtn line" id="dupKeep" href="#m=${d.list[0].t}">지금 예약 그대로 두기</a>`);
   b.hidden = false; b.scrollIntoView({block:"center"}); b.focus({preventScroll:true});
@@ -1172,6 +1172,10 @@ async function saveBooking(){
   if(CHANGE && CHANGE.key && CHANGE.key !== key) CHANGE = null;   // 고른 뒤 다른 학생으로 고쳐 적었으면 다시 묻는다
   if(CHANGE && !CHANGE.key && CHANGE.name !== maskName(rec.student_name)){   // 링크의 예약과 다른 학생을 적었으면 그 예약을 놓기 전에 묻는다
     btn.textContent="상담 예약하기"; askPrev({...CHANGE, other:true}, key); return;
+  }
+  if(CHANGE && !CHANGE.key){   // 링크로 열었어도 같은 학생의 다른 예약이 이 휴대폰에 더 있으면 함께 보여 주고 묻는다
+    const prev = await findPrev(rec), more = prev ? prev.list.filter(x => x.t !== CHANGE.list[0].t) : [];
+    if(more.length){ btn.textContent="상담 예약하기"; askPrev({...CHANGE, list:CHANGE.list.concat(more), today:CHANGE.today || prev.today}, key); return; }
   }
   if(!CHANGE){
     const prev = await findPrev(rec);
