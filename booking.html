@@ -641,7 +641,10 @@ function refreshYearMark(){
   [...$("grade").options].forEach(o => { if(o.value) o.text = gradeText(o.value, ""); });
   if($("enrolled").querySelector(".sub")) showEnrolled(true);
 }
-setInterval(refreshYearMark, 20000);
+if(marked){   // 0시 정각에 한 번, 잠들었다 깬 화면은 1초 안에
+  setTimeout(refreshYearMark, Math.min(Date.parse(+BOOKED_DAY.slice(0,4) + 1 + "-01-01T00:00:00+09:00") - Date.now(), 2e9));
+  setInterval(refreshYearMark, 1000);
+}
 document.addEventListener("visibilitychange", refreshYearMark);
 /* 학교는 눌러 고르고, 목록에 없으면 「기타」에 직접 쓴다. 기타에 담당 학교를 적으면 그 학교로 맞춰진다(school-list.js) */
 const SL = window.DaolSchools, TURN = !EXAM && CG.newGrade("중3", BOOKED_DAY) === "고1";
