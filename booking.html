@@ -634,17 +634,16 @@ function showGradeNow(){   // 올라갈 학년을 고르니, 지금 학년을 �
   box.textContent = box.hidden ? "" : "지금 학교에서 " + g + "인 학생이 고르는 학년입니다.";
 }
 /* 화면을 열어 둔 채 해가 바뀌면(몇 주 뒤에 다시 봐도) 괄호만 뺀다. 고른 학년 · 적은 글은 그대로 */
-let marked = !EXAM && !!yearMark(BOOKED_DAY);
+let shownYear = BOOKED_DAY.slice(0,4);
 function refreshYearMark(){
-  if(!marked || CS.nowKst().date.slice(0,4) === BOOKED_DAY.slice(0,4) || !$("grade")) return;
-  marked = false;
+  const y = CS.nowKst().date.slice(0,4);
+  if(EXAM || y === shownYear || !$("grade")) return;
+  shownYear = y;
   [...$("grade").options].forEach(o => { if(o.value) o.text = gradeText(o.value, ""); });
   if($("enrolled").querySelector(".sub")) showEnrolled(true);
 }
-if(marked){   // 0시 정각에 한 번, 잠들었다 깬 화면은 1초 안에
-  setTimeout(refreshYearMark, Math.min(Date.parse(+BOOKED_DAY.slice(0,4) + 1 + "-01-01T00:00:00+09:00") - Date.now(), 2e9));
-  setInterval(refreshYearMark, 1000);
-}
+setTimeout(refreshYearMark, Math.min(Date.parse(+BOOKED_DAY.slice(0,4) + 1 + "-01-01T00:00:00+09:00") - Date.now(), 2e9));   // 0시 정각에 한 번, 잠들었다 깬 화면은 1초 안에
+setInterval(refreshYearMark, 1000);
 document.addEventListener("visibilitychange", refreshYearMark);
 /* 학교는 눌러 고르고, 목록에 없으면 「기타」에 직접 쓴다. 기타에 담당 학교를 적으면 그 학교로 맞춰진다(school-list.js) */
 const SL = window.DaolSchools, TURN = !EXAM && CG.newGrade("중3", BOOKED_DAY) === "고1";
