@@ -342,6 +342,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
       <input id="phone" inputmode="numeric" placeholder="010…"/>
       <div class="fl"><label for="grade" id="gradeLab">학년</label> <span class="req">*</span></div>
       <select id="grade"><option value="">선택</option></select>
+      <div class="hint" id="gradeNow" role="status" hidden></div>
       <div class="pick" id="schoolBox"></div>
       <div class="pick" id="nextBox"></div>
       <div class="fl">집주소 <span class="req">*</span></div>
@@ -620,7 +621,29 @@ if (EXAM && EXAM_CLOSED) {
 /* 학년 · 학교 (2026-12-26 원장) — 12~2월에는 3월에 올라갈 학년으로 고르고, 저장은 지금 다니는 학년 그대로(SYSTEM 이 읽는 값).
    고등학생은 학교를 고르고, 예비 고1 은 갈 학교를 골라 「목표 학교」로 저장한다(지금 중학교는 「학교」로). */
 const BOOKED_DAY = CS.nowKst().date;
-if(!EXAM) CG.gradeOptions(BOOKED_DAY).forEach(o => $("grade").add(new Option(o.label, o.value)));
+/* 학년은 새 학년 기준(원장 2026-12-27 「이제 27년 기준으로」). 12월에는 「중1 (27년 기준)」, 1월 1일 0시(한국 시각)부터 괄호가 저절로 빠진다. 저장하는 값은 그대로 */
+const yearMark = day => day.slice(5,7) === "12" ? " (" + (+day.slice(2,4) + 1) + "년 기준)" : "";
+function gradeText(saved, day){
+  const n = CG.newGrade(saved, day);
+  return n === saved ? saved : n === "졸업" ? "고3 졸업 예정" : n + yearMark(day);
+}
+if(!EXAM) CG.GRADES.forEach(g => $("grade").add(new Option(gradeText(g, BOOKED_DAY), g)));
+function showGradeNow(){   // 올라갈 학년을 고르니, 지금 학년을 한 줄로 보여 잘못 고른 것을 바로 알게 한다
+  const g = $("grade").value, box = $("gradeNow");
+  box.hidden = EXAM || !g || CG.newGrade(g, BOOKED_DAY) === g;
+  box.textContent = box.hidden ? "" : "지금 학교에서 " + g + "인 학생이 고르는 학년입니다.";
+}
+/* 화면을 열어 둔 채 1월 1일이 되면 괄호만 뺀다. 고른 학년 · 적은 글은 그대로 */
+let markDay = BOOKED_DAY;
+function refreshYearMark(){
+  const day = CS.nowKst().date;
+  if(EXAM || yearMark(day) === yearMark(markDay) || day.slice(5,7) !== "01" || !$("grade")) return;
+  markDay = day;
+  [...$("grade").options].forEach(o => { if(o.value) o.text = gradeText(o.value, day); });
+  if($("enrolled").querySelector(".sub")) showEnrolled(true);
+}
+setInterval(refreshYearMark, 20000);
+document.addEventListener("visibilitychange", refreshYearMark);
 /* 학교는 눌러 고르고, 목록에 없으면 「기타」에 직접 쓴다. 기타에 담당 학교를 적으면 그 학교로 맞춰진다(school-list.js) */
 const SL = window.DaolSchools, TURN = !EXAM && CG.newGrade("중3", BOOKED_DAY) === "고1";
 const chosen = {school:{level:"", v:"", etc:""}, target:{level:"", v:"", etc:""}};
@@ -683,7 +706,7 @@ document.addEventListener("click", e => {
   if(to) to.focus({preventScroll: v !== SL.ETC});
 });
 if(CG.newGrade("중3", BOOKED_DAY) === "고1") $("gradeLab").textContent = "학년 (3월에 올라갈 학년)";
-$("grade").addEventListener("change", renderSchool);
+$("grade").addEventListener("change", () => { renderSchool(); showGradeNow(); });
 renderSchool();
 
 /* 과목 선택 */
@@ -1224,15 +1247,15 @@ async function saveBooking(){
 
 /* 재원생 안내 (원장 2026-12-26 「재원생일 경우 바로 수강신청으로」) — 누구에게나 똑같이 보인다. 재원생인지 알아본 결과를 화면에 내지 않는다(남이 재원 여부를 알 수 없게).
    상담 신청은 막지 않는다. 학년별 화면 주소는 무료 수강 화면 창과 맞춘 것. until = 그 화면이 신청을 받는 마지막 날(한국 날짜), 지나면 단추를 감춘다 */
-const ENROLL = [["예비 중1","지금 초6","jan-m1","2026-12-31"],["예비 중2","지금 중1","jan-m2","2026-12-31"],["예비 중3","지금 중2","jan-m3","2026-12-31"],["예비 고1","지금 중3","jan-h1","2026-12-31"],
-  ["예비 고2","지금 고1","jan-h2","2026-12-31"],["예비 고3","지금 고2","suneung3",""],["미강고 예비 고3","지금 미강고 고2","suneung3-mg",""]];
+const ENROLL = [["중1","지금 초6","jan-m1","2026-12-31"],["중2","지금 중1","jan-m2","2026-12-31"],["중3","지금 중2","jan-m3","2026-12-31"],["고1","지금 중3","jan-h1","2026-12-31"],
+  ["고2","지금 고1","jan-h2","2026-12-31"],["고3","지금 고2","suneung3",""],["미강고 고3","지금 미강고 고2","suneung3-mg",""]];
 function showEnrolled(open){
   const box = $("enrolled"), tel = (n) => `<a href="tel:${n.replace(/-/g, "")}">${n}</a>`; if(!box) return;
   box.hidden = false;
   if(/^cafe/.test(FROM)){ box.innerHTML = `<p>지금 다니는 학생은 학원으로 전화 주시면 됩니다. ${tel("031-699-8111")}</p>`; return; }   // 맘카페에서는 영어만 보여야 하는데 학년별 화면에는 네 과목이 다 있다
   const list = ENROLL.filter(x => !x[3] || todayKey() <= x[3]);
   box.innerHTML = '<p class="et">지금 다니는 학생은 상담 없이 반을 고르시면 됩니다</p>' + (open
-    ? '<p>2027년 학년을 눌러 주시기 바랍니다.</p><div class="subs">' + list.map(x => `<a class="sub" href="https://daol105.co.kr/${x[2]}?from=booking">${x[0]}<span class="t">${x[1]}</span></a>`).join("") + "</div>"
+    ? '<p>2027년 학년을 눌러 주시기 바랍니다.</p><div class="subs">' + list.map(x => `<a class="sub" href="https://daol105.co.kr/${x[2]}?from=booking">${x[0]}${yearMark(todayKey())}<span class="t">${x[1]}</span></a>`).join("") + "</div>"
       + `<p class="en">다른 학년은 학원으로 전화 주시면 됩니다. 다올105 ${tel("031-699-8111")} · 대치더올 ${tel("031-794-8158")}</p>`
     : '<button type="button" class="mbtn" id="enrGo">재원생 수강신청</button>')
     + '<p class="en">컨설팅이나 성적 상담을 원하시면 아래에서 상담을 신청하시면 됩니다.</p>';

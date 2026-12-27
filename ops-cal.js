@@ -237,6 +237,17 @@
   }
 
   /* ---------- 경보 ---------- */
+  /* 신청 화면(source "web…")은 신청한 날 다니는 학년을 저장한다. 12 · 1 · 2월에 들어온 신청은 학부모가 고른 새 학년을 앞에 적는다(원장 2026-12-27 「27년 기준」)
+     — 신청한 날로 셈하니 1월 1일이 지나도, 이미 들어온 신청도 학년이 밀리지 않는다. 데스크가 직접 고른 학년은 그대로 */
+  function gradeOf(b) {
+    const G = ["초6", "중1", "중2", "중3", "고1", "고2", "고3"], g = b.grade || "", i = G.indexOf(g), at = Date.parse(b.created_at || "");
+    if (i < 0 || !/^web/.test(b.source || "") || isNaN(at)) return g;
+    const d = new Date(at + 9 * 3600e3), m = d.getUTCMonth() + 1;
+    if (m > 2 && m < 12) return g;
+    const y = (d.getUTCFullYear() + (m === 12 ? 1 : 0)) % 100;
+    return y + "년 " + (G[i + 1] || "졸업") + "(지금 " + g + ")";
+  }
+
   function alerts() {
     const t = todayISO(), out = [];
 
@@ -245,7 +256,7 @@
       txt: "<b>" + esc(b.student_name || "이름 미기재") + "</b> 오늘 " + esc(b.slot_time || "") + " 상담" +
            (b.arrive_time && b.arrive_time !== b.slot_time
              ? " · <b>" + esc(b.arrive_time) + " 도착</b>(레벨테스트 " + (b.level_test_min || 0) + "분)" : "") +
-           [b.school, b.grade, b.subjects].filter(Boolean).map(x => " · " + esc(x)).join("")
+           [b.school, gradeOf(b), b.subjects].filter(Boolean).map(x => " · " + esc(x)).join("")
     }));
 
     byDay(t, "handover").filter(r => !r.done).forEach(r => out.push({
@@ -566,7 +577,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         '<div class="oc-item bk"><div class="t">' + esc(b.slot_time || "") + ' · ' + esc(b.student_name || "이름 미기재") +
           (b.confirmed ? '<span class="oc-badge bl">확정</span>' : '<span class="oc-badge no">미확정</span>') +
           (b.source === "desk" ? '<span class="oc-badge ok">데스크</span>' : '') + '</div>' +
-        '<div class="m">' + [esc(b.school || ""), esc(b.division || ""), esc(b.grade || ""), esc(b.subjects || "")]
+        '<div class="m">' + [esc(b.school || ""), esc(b.division || ""), esc(gradeOf(b)), esc(b.subjects || "")]
             .filter(Boolean).join(" · ") +
           (b.arrive_time ? '<br><b>' + esc(b.arrive_time) + ' 도착</b>' +
             (b.level_test_min ? ' (레벨테스트 ' + b.level_test_min + '분)' : ' (레벨테스트 없음)') : "") +
@@ -664,7 +675,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         bks.map(b => '<div class="oc-item bk"><div class="t">' + esc(b.slot_time || "") + ' · ' +
             esc(b.student_name || "이름 미기재") +
             (b.confirmed ? '<span class="oc-badge bl">확정</span>' : '<span class="oc-badge no">미확정</span>') + '</div>' +
-          '<div class="m">' + [esc(b.school || ""), esc(b.division || ""), esc(b.grade || ""), esc(b.subjects || "")]
+          '<div class="m">' + [esc(b.school || ""), esc(b.division || ""), esc(gradeOf(b)), esc(b.subjects || "")]
               .filter(Boolean).join(" · ") +
             (b.arrive_time ? '<br><b>' + esc(b.arrive_time) + ' 도착</b>' +
               (b.level_test_min ? ' (레벨테스트 ' + b.level_test_min + '분)' : ' (레벨테스트 없음)') : "") + '</div>' +
