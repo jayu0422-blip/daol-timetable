@@ -623,23 +623,22 @@ if (EXAM && EXAM_CLOSED) {
 const BOOKED_DAY = CS.nowKst().date;
 /* 학년은 새 학년 기준(원장 2026-12-27 「이제 27년 기준으로」). 12월에는 「중1 (27년 기준)」, 1월 1일 0시(한국 시각)부터 괄호가 저절로 빠진다. 저장하는 값은 그대로 */
 const yearMark = day => day.slice(5,7) === "12" ? " (" + (+day.slice(2,4) + 1) + "년 기준)" : "";
-function gradeText(saved, day){
-  const n = CG.newGrade(saved, day);
-  return n === saved ? saved : n === "졸업" ? "고3 졸업 예정" : n + yearMark(day);
+function gradeText(saved, mark){   // 새 학년은 화면을 연 날로 셈한다(저장되는 학년과 같은 뜻). 괄호만 날짜를 따라 빠진다
+  const n = CG.newGrade(saved, BOOKED_DAY);
+  return n === saved ? saved : n === "졸업" ? "고3 졸업 예정" : n + mark;
 }
-if(!EXAM) CG.GRADES.forEach(g => $("grade").add(new Option(gradeText(g, BOOKED_DAY), g)));
+if(!EXAM) CG.GRADES.forEach(g => $("grade").add(new Option(gradeText(g, yearMark(BOOKED_DAY)), g)));
 function showGradeNow(){   // 올라갈 학년을 고르니, 지금 학년을 한 줄로 보여 잘못 고른 것을 바로 알게 한다
   const g = $("grade").value, box = $("gradeNow");
   box.hidden = EXAM || !g || CG.newGrade(g, BOOKED_DAY) === g;
   box.textContent = box.hidden ? "" : "지금 학교에서 " + g + "인 학생이 고르는 학년입니다.";
 }
-/* 화면을 열어 둔 채 1월 1일이 되면 괄호만 뺀다. 고른 학년 · 적은 글은 그대로 */
-let markDay = BOOKED_DAY;
+/* 화면을 열어 둔 채 해가 바뀌면(몇 주 뒤에 다시 봐도) 괄호만 뺀다. 고른 학년 · 적은 글은 그대로 */
+let marked = !EXAM && !!yearMark(BOOKED_DAY);
 function refreshYearMark(){
-  const day = CS.nowKst().date;
-  if(EXAM || yearMark(day) === yearMark(markDay) || day.slice(5,7) !== "01" || !$("grade")) return;
-  markDay = day;
-  [...$("grade").options].forEach(o => { if(o.value) o.text = gradeText(o.value, day); });
+  if(!marked || CS.nowKst().date.slice(0,4) === BOOKED_DAY.slice(0,4) || !$("grade")) return;
+  marked = false;
+  [...$("grade").options].forEach(o => { if(o.value) o.text = gradeText(o.value, ""); });
   if($("enrolled").querySelector(".sub")) showEnrolled(true);
 }
 setInterval(refreshYearMark, 20000);
