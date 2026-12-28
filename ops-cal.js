@@ -29,16 +29,19 @@
   const TBL = "ops_calendar";
   const VIEW = "booked_slots";
   const LS = "daol_ops_cal_v1";
-  /* 직원 열쇠(2026-11-29) — 예약 장부를 이름까지 읽고 데스크에서 취소할 때 쓴다(staff_bookings · staff_cancel_booking).
-     이 브라우저에만 저장. 공개 뷰가 날짜 · 시각만 남게 잠긴 뒤에는 열쇠가 있어야 이름이 보인다. */
+  /* 이 PC 등록(2026-12-28) — 예약 장부를 이름까지 읽고 데스크에서 취소할 때 쓰는 직원 열쇠(staff_bookings · staff_cancel_booking).
+     열쇠는 이 브라우저 안에서 저절로 만들고 화면에도 보이지 않는다. 밖으로 알리는 것은 그 지문(sha256)인 「등록 번호」뿐이라 남이 봐도 열 수 없다.
+     맡은 사람이 등록 번호를 장부(staff_devices)에 넣으면 이 PC 에서 이름이 보인다. PC · 브라우저마다 한 번씩 등록한다. */
   const STAFF_LS = "daol_staff_key";
   const staffKey = () => { try { return localStorage.getItem(STAFF_LS) || ""; } catch (e) { return ""; } };
+  let regNo = "";   // 펴 놓은 등록 번호
+  const hexOf = (b) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
   const DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const GRADES = { "중등": ["중1", "중2", "중3"], "고등": ["고1", "고2", "고3", "N수"] };
 
   const CS = () => window.DaolConsultSlots;   // consult-slots.js — 상담 시각의 유일한 원본
 
-  let sb = null, useDB = false, bookOK = false, staffOK = false, staffWait = false, namesHidden = false,
+  let sb = null, useDB = false, bookOK = false, staffOK = false, namesHidden = false,
       rows = [], books = [], cur = null, sel = null, host = null, booted = false;
   /* 다른 입구(진단고사 대면상담 · 정시 · 면접 등)의 원장 바쁜 시간 — consult-slots.js fetchBusy(허브 API, 3초 제한).
      못 읽으면 빈 목록 = 지금처럼 이 장부만 보고 연다. */
@@ -169,13 +172,13 @@
     if (staffOK) { bookOK = true; namesHidden = false; }
   }
 
-  /* 저장해 둔 직원 열쇠가 지금 먹히는지. staffWait = 함수가 아직 없음(장부를 잠그기 전) — 열쇠가 틀린 것이 아니다 */
+  /* 이 PC 의 열쇠가 장부에 등록돼 있는지 */
   async function staffCheck() {
-    staffOK = false; staffWait = false;
+    staffOK = false;
     if (!staffKey()) return;
     try {
       const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() });
-      staffOK = !error; staffWait = !!error && error.code === "PGRST202";
+      staffOK = !error;
     } catch (e) {}
     if (staffOK) { bookOK = true; namesHidden = false; }
   }
@@ -198,7 +201,7 @@
       if (!list) {
         const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
         if (!error && data && data.length) namesHidden = !("student_name" in data[0]);   // 열어 둔 사이 장부가 잠기거나 다시 열렸다
-        if (!error) list = (data || []).map(b => namesHidden ? { ...b, id: b.id || null, student_name: b.student_name || "(이름은 직원 열쇠 필요)" } : b);
+        if (!error) list = (data || []).map(b => namesHidden ? { ...b, id: b.id || null, student_name: b.student_name || "(이름은 등록한 PC에서)" } : b);
       }
       books = list || [];
     }
@@ -271,21 +274,26 @@
       if (data !== "ok" && data !== "already") throw new Error("취소됐는지 확인하지 못했습니다. 화면을 새로 고쳐 확인해 주세요.");
       return;
     }
-    if (namesHidden || !id || id === "null") throw new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
+    if (namesHidden || !id || id === "null") throw new Error("이 PC 등록이 끝난 뒤 다시 눌러 주세요. 위의 「🔑 이 PC 등록」 단추에서 합니다.");
     const { error } = await sb.from("bookings").update({ canceled: true }).eq("id", id);
-    if (error) throw error.code === "42501" ? new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.") : error;   // 권한이 닫혔음
+    if (error) throw error.code === "42501" ? new Error("이 PC 등록이 끝난 뒤 다시 눌러 주세요. 위의 「🔑 이 PC 등록」 단추에서 합니다.") : error;   // 권한이 닫혔음
     /* 공개 키 수정은 오류 없이 0줄로 끝날 수 있다(읽기 정책이 없어서) — 정말 빠졌는지 다시 본다 */
     const { data: still, error: e2 } = await sb.from(VIEW).select("slot_date").eq("id", id).limit(1);
-    if (e2 || (still && still.length)) throw new Error("취소가 저장되지 않았습니다. 위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
+    if (e2 || (still && still.length)) throw new Error("취소가 저장되지 않았습니다. 이 PC 등록이 끝난 뒤 다시 눌러 주세요. 위의 「🔑 이 PC 등록」 단추에서 합니다.");
   }
-  async function staffKeyDialog() {
-    const cur = staffKey();
-    const v = prompt("직원 열쇠를 넣어 주세요.\n(상담 예약의 학생 이름을 보고 데스크에서 취소할 때 필요합니다. 이 브라우저에만 저장됩니다.)", cur);
-    if (v === null) return;
-    try { if (v.trim()) localStorage.setItem(STAFF_LS, v.trim()); else localStorage.removeItem(STAFF_LS); } catch (e) {}
+  async function regOpen() {
+    if (regNo) { regNo = ""; render(); return; }
+    if (!staffOK && !/^[0-9a-f]{64}$/.test(staffKey())) {   // 없거나 예전에 손으로 넣던 값 — 새로 만든다
+      const k = hexOf(crypto.getRandomValues(new Uint8Array(32)));
+      try { localStorage.setItem(STAFF_LS, k); } catch (e) {}
+      if (staffKey() !== k) { alert("이 브라우저가 저장을 막고 있어 등록하지 못했습니다. 시크릿 창이 아닌 보통 창에서 다시 열어 주세요."); return; }
+    }
+    regNo = hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(staffKey())));
     await probe(); await loadAll(); render();
-    if (v.trim() && staffWait) alert("직원 열쇠를 저장했습니다. 아직 예약 장부를 잠그기 전이라 지금은 달라지는 것이 없습니다.");
-    else if (v.trim() && !staffOK) alert("직원 열쇠가 맞지 않습니다. 앞뒤 빈칸 없이 다시 붙여 넣어 주세요.");
+  }
+  async function regCopy(btn) {
+    try { await navigator.clipboard.writeText(regNo); btn.textContent = "복사했습니다"; }
+    catch (e) { const x = host.querySelector("#ocReg"); x.focus(); x.select(); btn.textContent = "Ctrl + C 를 눌러 주세요"; }
   }
 
   /* ---------- 경보 ---------- */
@@ -540,7 +548,11 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         '<code>supabase_consult.sql</code> 도 한 번 실행해야 데스크에서 상담을 잡을 수 있습니다. ' +
         '(그 전까지 시간대는 보이지만 확정 버튼은 눌리지 않습니다.)</div>') +
       (namesHidden ?
-        '<div class="oc-warn"><b>상담 예약 학생 이름이 가려져 있습니다.</b> 위의 「🔑 직원 열쇠」를 눌러 열쇠를 한 번 넣으면 이름이 보이고 취소도 됩니다.</div>' : "");
+        '<div class="oc-warn"><b>상담 예약 학생 이름이 가려져 있습니다.</b> 위의 「🔑 이 PC 등록」을 한 번 하면 이름이 보이고 취소도 됩니다.</div>' : "") +
+      (regNo ?
+        '<div class="oc-warn"><b>이 PC 의 등록 번호</b> <input id="ocReg" readonly value="' + regNo + '" onfocus="this.select()" style="width:min(520px,100%);font:12px monospace;padding:4px 6px"> ' +
+        '<button class="oc-b" data-act="regcopy">복사</button> ' +
+        (staffOK ? '등록이 끝난 PC 입니다.' : '복사한 번호를 SYSTEM 인수인계에 붙여 넣어 주세요. 등록이 끝난 뒤 이 화면을 새로 고치면 「이 PC 등록됨 ✓」로 바뀝니다.') + '</div>' : "");
 
     host.className = "oc";
     host.innerHTML =
@@ -551,7 +563,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         '<button class="now" data-nav="0">이번 달</button></div>' +
         '<div class="oc-rule">상담 ' + esc(CS() ? CS().RULE_TEXT : "") + '</div>' +
         '<div class="sp"></div>' +
-        '<button class="oc-b" data-act="skey" title="상담 예약 학생 이름 보기 · 데스크 취소">' + (staffOK ? "🔑 직원 열쇠 ✓" : staffWait ? "🔑 직원 열쇠 (저장됨)" : "🔑 직원 열쇠") + '</button>' +
+        '<button class="oc-b" data-act="skey" title="상담 예약 학생 이름 보기 · 데스크 취소">' + (staffOK ? "🔑 이 PC 등록됨 ✓" : staffKey() ? "🔑 이 PC 등록 (기다리는 중)" : "🔑 이 PC 등록") + '</button>' +
         '<button class="oc-b" data-act="vac">방학 기간</button>' +
         '<button class="oc-b" data-act="print">인쇄</button>' +
       '</div>' + banners + alHtml +
@@ -581,7 +593,8 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     });
     host.querySelector('[data-act="print"]').onclick = () => window.print();
     host.querySelector('[data-act="vac"]').onclick = vacDialog;
-    host.querySelector('[data-act="skey"]').onclick = staffKeyDialog;
+    host.querySelector('[data-act="skey"]').onclick = regOpen;
+    if (regNo) host.querySelector('[data-act="regcopy"]').onclick = (e) => regCopy(e.currentTarget);
     host.querySelectorAll(".oc-c[data-d]").forEach(c => c.onclick = () => {
       sel = c.dataset.d;
       if (form.date !== sel) form = { date: sel, time: "", name: "", school: "", div: "고등", grade: "", phone: "", subs: [] };
