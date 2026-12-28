@@ -29,12 +29,16 @@
   const TBL = "ops_calendar";
   const VIEW = "booked_slots";
   const LS = "daol_ops_cal_v1";
+  /* 직원 열쇠(2026-11-29) — 예약 장부를 이름까지 읽고 데스크에서 취소할 때 쓴다(staff_bookings · staff_cancel_booking).
+     이 브라우저에만 저장. 공개 뷰가 날짜 · 시각만 남게 잠긴 뒤에는 열쇠가 있어야 이름이 보인다. */
+  const STAFF_LS = "daol_staff_key";
+  const staffKey = () => { try { return localStorage.getItem(STAFF_LS) || ""; } catch (e) { return ""; } };
   const DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const GRADES = { "중등": ["중1", "중2", "중3"], "고등": ["고1", "고2", "고3", "N수"] };
 
   const CS = () => window.DaolConsultSlots;   // consult-slots.js — 상담 시각의 유일한 원본
 
-  let sb = null, useDB = false, bookOK = false,
+  let sb = null, useDB = false, bookOK = false, staffOK = false, namesHidden = false,
       rows = [], books = [], cur = null, sel = null, host = null, booted = false;
   /* 다른 입구(진단고사 대면상담 · 정시 · 면접 등)의 원장 바쁜 시간 — consult-slots.js fetchBusy(허브 API, 3초 제한).
      못 읽으면 빈 목록 = 지금처럼 이 장부만 보고 연다. */
@@ -155,8 +159,18 @@
     try { sb = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (e) { return; }
     try { const { error } = await sb.from(TBL).select("id").limit(1); useDB = !error; } catch (e) { useDB = false; }
     /* booked_slots 는 예전 버전(슬롯 시각만)도 있을 수 있어 새 칸으로 찔러 본다 */
+    staffOK = false; namesHidden = false;
+    if (staffKey()) {
+      try { const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }); staffOK = !error; }
+      catch (e) { staffOK = false; }
+    }
     try { const { error } = await sb.from(VIEW).select("id,student_name,confirmed").limit(1); bookOK = !error; }
     catch (e) { bookOK = false; }
+    if (!bookOK && !staffOK) {   // 잠근 뒤의 공개 뷰(날짜 · 시각만) — 예약 넣기는 되고 이름만 안 보인다
+      try { const { error } = await sb.from(VIEW).select("slot_date,slot_time").limit(1); if (!error) { bookOK = true; namesHidden = true; } }
+      catch (e) {}
+    }
+    if (staffOK) { bookOK = true; namesHidden = false; }
   }
 
   async function loadAll() {
@@ -169,8 +183,16 @@
     books = [];
     if (bookOK) {
       const from = addDays(todayISO(), -120);
-      const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
-      if (!error) books = data || [];
+      let list = null;
+      if (staffOK) {
+        const { data, error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: from, p_to: addDays(todayISO(), 365) });
+        if (!error) list = (data || []).filter(b => !b.canceled); else { staffOK = false; namesHidden = true; }   // 못 읽으면 아래에서 날짜 · 시각만이라도 채운다
+      }
+      if (!list) {
+        const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
+        if (!error) list = (data || []).map(b => namesHidden ? { ...b, id: b.id || null, student_name: b.student_name || "(이름은 직원 열쇠 필요)" } : b);
+      }
+      books = list || [];
     }
     const busy = await busyP;
     if (busy) extBusy = busy;
@@ -232,8 +254,28 @@
     }
   }
   async function bookCancel(id) {
+    if (!staffOK && staffKey()) await probe();   // 열어 둔 화면에서 그사이 장부가 잠겼을 수 있다 — 직원 열쇠 길이 생겼으면 그 길로
+    if (staffOK) {   // 이름을 보는 열쇠와 같은 열쇠로만 취소된다
+      const { data, error } = await sb.rpc("staff_cancel_booking", { p_key: staffKey(), p_id: id });
+      if (error) throw error;
+      if (data === "not_found") throw new Error("예약을 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
+      if (data !== "ok" && data !== "already") throw new Error("취소됐는지 확인하지 못했습니다. 화면을 새로 고쳐 확인해 주세요.");
+      return;
+    }
+    if (namesHidden || !id) throw new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
     const { error } = await sb.from("bookings").update({ canceled: true }).eq("id", id);
-    if (error) throw error;
+    if (error) throw error.code === "42501" ? new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.") : error;   // 권한이 닫혔음
+    /* 공개 키 수정은 오류 없이 0줄로 끝날 수 있다(읽기 정책이 없어서) — 정말 빠졌는지 다시 본다 */
+    const { data: still, error: e2 } = await sb.from(VIEW).select("slot_date").eq("id", id).limit(1);
+    if (e2 || (still && still.length)) throw new Error("취소가 저장되지 않았습니다. 위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
+  }
+  async function staffKeyDialog() {
+    const cur = staffKey();
+    const v = prompt("직원 열쇠를 넣어 주세요.\n(상담 예약의 학생 이름을 보고 데스크에서 취소할 때 필요합니다. 이 브라우저에만 저장됩니다.)", cur);
+    if (v === null) return;
+    try { if (v.trim()) localStorage.setItem(STAFF_LS, v.trim()); else localStorage.removeItem(STAFF_LS); } catch (e) {}
+    await probe(); await loadAll(); render();
+    if (v.trim() && !staffOK) alert("직원 열쇠가 맞지 않거나 아직 준비되지 않았습니다. 원장님께 확인해 주세요.");
   }
 
   /* ---------- 경보 ---------- */
@@ -486,7 +528,9 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       (bookOK ? "" :
         '<div class="oc-warn"><b>상담 예약이 아직 꺼져 있습니다.</b> 같은 SQL 편집기에서 ' +
         '<code>supabase_consult.sql</code> 도 한 번 실행해야 데스크에서 상담을 잡을 수 있습니다. ' +
-        '(그 전까지 시간대는 보이지만 확정 버튼은 눌리지 않습니다.)</div>');
+        '(그 전까지 시간대는 보이지만 확정 버튼은 눌리지 않습니다.)</div>') +
+      (namesHidden ?
+        '<div class="oc-warn"><b>상담 예약 학생 이름이 가려져 있습니다.</b> 위의 「🔑 직원 열쇠」를 눌러 열쇠를 한 번 넣으면 이름이 보이고 취소도 됩니다.</div>' : "");
 
     host.className = "oc";
     host.innerHTML =
@@ -497,6 +541,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         '<button class="now" data-nav="0">이번 달</button></div>' +
         '<div class="oc-rule">상담 ' + esc(CS() ? CS().RULE_TEXT : "") + '</div>' +
         '<div class="sp"></div>' +
+        '<button class="oc-b" data-act="skey" title="상담 예약 학생 이름 보기 · 데스크 취소">' + (staffOK ? "🔑 직원 열쇠 ✓" : "🔑 직원 열쇠") + '</button>' +
         '<button class="oc-b" data-act="vac">방학 기간</button>' +
         '<button class="oc-b" data-act="print">인쇄</button>' +
       '</div>' + banners + alHtml +
@@ -526,6 +571,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     });
     host.querySelector('[data-act="print"]').onclick = () => window.print();
     host.querySelector('[data-act="vac"]').onclick = vacDialog;
+    host.querySelector('[data-act="skey"]').onclick = staffKeyDialog;
     host.querySelectorAll(".oc-c[data-d]").forEach(c => c.onclick = () => {
       sel = c.dataset.d;
       if (form.date !== sel) form = { date: sel, time: "", name: "", school: "", div: "고등", grade: "", phone: "", subs: [] };
