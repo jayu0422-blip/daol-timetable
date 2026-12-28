@@ -368,6 +368,13 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
         <div class="fl"><label for="target" id="targetLab">목표 대학교</label> <span class="req">*</span></div>
         <input id="target" placeholder="예: 한양대"/>
       </div>
+      <div class="fl"><label for="heard">다올105 · 대치더올을 어디서 보고 오셨어요</label> <span class="hint">(선택)</span></div>
+      <select id="heard">
+        <option value="">고르지 않음</option>
+        <option>네이버 블로그</option><option>네이버 검색</option><option>맘카페</option><option>인스타그램</option><option>유튜브</option>
+        <option>문자</option><option>설명회</option><option>학부모 소개</option><option>친구 소개</option>
+        <option>전단지</option><option>아파트광고</option><option>간판</option><option>그 밖</option>
+      </select>
     </div>
   </div>
 
@@ -400,7 +407,7 @@ canvas.sig{width:100%;height:140px;border:1px dashed var(--field);background:var
       <p style="margin:8px 0 2px">다올 105학원(이하 '학원')은 상담 신청 접수 및 처리를 위해 아래와 같이 개인정보를 수집·이용합니다.</p>
       <ul>
         <li><b>수집·이용 목적:</b> 상담 신청 접수·처리, 상담 일정 조율, 상담 결과 안내, 학원 운영 교육 콘텐츠(설명회 영상, 수업 영상, 학원 이벤트 영상 등) 정보 안내</li>
-        <li><b>수집 항목:</b> 학생 성명·생년월일·성별, 학교·학년, 주소(동까지), 보호자 연락처(휴대폰 번호), 상담 희망 과목·분야, 학습 이력, 서명</li>
+        <li><b>수집 항목:</b> 학생 성명·생년월일·성별, 학교·학년, 주소(동까지), 보호자 연락처(휴대폰 번호), 상담 희망 과목·분야, 학습 이력, 알게 된 경로(선택), 서명</li>
         <li><b>보유 및 이용 기간:</b> 수집일로부터 3년 (이후 지체 없이 파기. 상담 후 등록으로 이어지지 않을 경우 요청 시 즉시 폐기)</li>
         <li><b>동의 거부 권리 안내:</b> 위 동의를 거부할 권리가 있으며, 동의를 거부하실 경우 상담 신청 접수가 불가합니다.</li>
       </ul>
@@ -1179,6 +1186,9 @@ async function findMine(){
   }
   return false;
 }
+// 고른 「어디서 보고 오셨어요」를 상담 계기 맨 끝 한 줄로 붙인다 → PC 연동이 상담 카드 「유입경로」로 옮긴다. 고르지 않으면 직접 쓴 글 그대로 한 글자도 안 바뀐다.
+// 줄에 이 신청의 예약 번호 앞 8자를 넣는다 — 화면에 안 보이는 무작위 번호라, 비슷한 줄을 직접 써도 고른 줄로 읽히지 않는다
+const heardLine = () => $("heard").value ? "\n[알게 된 경로 " + BOOKING_ID.slice(0, 8) + "] " + $("heard").value : "";
 async function saveBooking(){
   const btn=$("submit"); btn.disabled=true; btn.textContent="예약 중…";
   await KEY_READY;
@@ -1187,7 +1197,7 @@ async function saveBooking(){
     school:schoolVal(), grade:$("grade").value,
     subjects:[...picked.subjects].join(","), level_test_min:testMinutes(),
     birth:birthISO() || null, gender:$("gender").value, address:$("addr").value.trim(),
-    reason:(EXAM ? "[시험지 피드백 상담 · 레벨테스트 없음] " : "") + $("reason").value.trim(),
+    reason:(EXAM ? "[시험지 피드백 상담 · 레벨테스트 없음] " : "") + $("reason").value.trim() + heardLine(),
     target_school:targetVal(), consent:true,
     source: FROM ? "web:" + FROM : "web",   // 입구 집계 — 네이버 플레이스 등 ?from= 꼬리표
     signature:$("sig").toDataURL("image/png") };
