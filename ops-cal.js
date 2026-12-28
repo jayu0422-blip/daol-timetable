@@ -148,8 +148,13 @@
   }
   const slotsOn = d => slotDetailOn(d).filter(x => x.open).map(x => x.time);
   const closedSlotsOn = d => slotDetailOn(d).filter(x => !x.open);
-  const bookedOn = (d, t) => books.find(b => b.slot_date === d && b.slot_time === t) || null;
-  const booksOn = d => books.filter(b => b.slot_date === d)
+  /* 화면에 그릴 예약은 이 두 곳으로만 나간다. 지금 고른 날짜 · 달을 아직 확인하기 전(going)이거나, 날이 바뀌었거나, 마지막 확인이 2분을 넘었으면
+     누가 그리든 이름을 주지 않는다 — 날짜 · 시각만 준다 */
+  let going = 0, readAt = 0, readDay = "";
+  const hold = () => going > 0 || readDay !== todayISO() || Date.now() - readAt > 120000;
+  const shown = () => hold() ? books.map(b => bare(b, "(이름을 확인하는 중)")) : books;
+  const bookedOn = (d, t) => shown().find(b => b.slot_date === d && b.slot_time === t) || null;
+  const booksOn = d => shown().filter(b => b.slot_date === d)
                             .sort((a, b) => (a.slot_time || "") < (b.slot_time || "") ? -1 : 1);
 
   /* ---------- 저장소 ---------- */
@@ -197,6 +202,7 @@
     await bk;
     const busy = await busyP;
     if (busy) extBusy = busy;
+    if (Date.now() - readAt > 5000 && !namesLate) await loadBooks();   // 다른 표를 오래 기다렸으면 그리기 바로 앞에 이름을 다시 확인한다
   }
 
   /* 예약 목록 읽기 — 학생 이름은 「지금도 볼 수 있는 PC」라고 방금 확인된 동안만 들고 있는다.
@@ -208,7 +214,7 @@
   let bookRun = null, bookNext = null;
   /* 한 번에 하나씩 — 늦게 온 옛 답이 가린 이름을 되살리지 않게. 읽는 사이 여러 번 부르면 뒤에 한 번만 더 읽는다 */
   function loadBooks() {
-    if (!bookRun) return (bookRun = readBooks().finally(() => { bookRun = null; }));
+    if (!bookRun) return (bookRun = readBooks().finally(() => { bookRun = null; readAt = Date.now(); readDay = todayISO(); }));
     return bookNext || (bookNext = bookRun.then(() => { bookNext = null; return loadBooks(); }));
   }
   async function readBooks() {
@@ -238,17 +244,17 @@
     setBooks(list || books.map(b => bare(b, LATE)));
   }
   /* 날짜 · 달을 옮길 때 — 다시 읽어 확인한 뒤에 그린다. 연달아 누르면 마지막 것만 그린다 */
-  let goNo = 0, going = 0;
+  let goNo = 0;
+  const dim = () => { const s = host.querySelector("#ocSide"); if (s) { s.style.opacity = ".45"; s.style.pointerEvents = "none"; } };   // 읽는 동안 오른쪽 칸이 눌리지 않게
   async function go() {
-    const n = ++goNo, side = host.querySelector("#ocSide");
-    if (side) { side.style.opacity = ".45"; side.style.pointerEvents = "none"; }   // 읽는 동안 앞 날짜 칸이 눌리지 않게
+    const n = ++goNo; dim();
     going++; try { await loadBooks(); } finally { going--; }
     if (n === goNo) render();
   }
   /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 상담확정 · 취소의 답을 기다리는 중에도 본다.
      지금 그려진 화면의 예약 목록과 다르면 새로 그린다(목록이 통째로 비어도 옛 이름이 남지 않게). 적던 글은 옮겨 담는다 */
   let saving = false, drawn = "";   // saving = 상담확정을 보내는 중
-  const nameState = () => [bookRev, namesHidden, namesLate, staffOK].join();
+  const nameState = () => [bookRev, namesHidden, namesLate, staffOK, hold()].join();
   async function recheck() {
     await loadBooks();
     if (!host || !cur || going || drawn === nameState()) return;   // cur 가 없으면 아직 처음 그리기 전, going 이면 날짜를 옮기는 중이라 곧 그린다(적던 글이 다른 날짜 칸으로 옮겨지지 않게)
@@ -660,6 +666,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       sel = (t.slice(0, 7) === iso(y, m, 1).slice(0, 7)) ? t : iso(y, m, 1);
     }
     side();
+    if (going) dim();
   }
 
   /* 방학 기간 — 월~목 상담(16·22시)은 이 기간에 자동으로 닫힌다 */
