@@ -173,7 +173,7 @@
   }
 
   /* 장부 답은 5초까지만 기다린다. 서버가 「안 된다」고 한 것(28 · 42 · PGRST 로 시작)과 답을 못 받은 것(끊김 · 시간 초과)을 가른다 */
-  const lim = () => { const c = new AbortController(); setTimeout(() => c.abort(), 5000); return c.signal; };
+  const ask = q => { const c = new AbortController(); return Promise.race([q.abortSignal(c.signal), new Promise(done => setTimeout(() => { c.abort(); done({ data: null, error: { message: "시간 초과" } }); }, 5000))]); };
   const refused = e => /^(28|42|PGRST)/.test(String((e && e.code) || ""));
 
   /* 이 PC 의 열쇠가 장부에 등록돼 있는지 */
@@ -181,7 +181,7 @@
     staffOK = false;
     if (!staffKey()) return;
     try {
-      const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }).abortSignal(lim());
+      const { error } = await ask(sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }));
       staffOK = !error;
     } catch (e) {}
     if (staffOK) { bookOK = true; namesHidden = false; }
@@ -218,13 +218,13 @@
       if (sb && !staffOK && staffKey()) await staffCheck();   // 열어 둔 사이 장부가 잠겼으면 저장해 둔 열쇠로 이어 읽는다
       if (!bookOK) { namesLate = books.length > 0; setBooks(books.map(b => bare(b, LATE))); return; }
       if (staffOK) {
-        const { data, error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: from, p_to: addDays(todayISO(), 365) }).abortSignal(lim());
+        const { data, error } = await ask(sb.rpc("staff_bookings", { p_key: staffKey(), p_from: from, p_to: addDays(todayISO(), 365) }));
         if (!error) list = (data || []).filter(b => !b.canceled);
         else if (refused(error)) { staffOK = false; namesHidden = true; }   // 서버가 거절함 — 아래에서 날짜 · 시각만이라도 채운다
         else late = true;
       }
       if (!list) {
-        const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date").abortSignal(lim());
+        const { data, error } = await ask(sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date"));
         if (error) late = true;
         else {
           const got = data || [], shut = got.length > 0 && !("student_name" in got[0]);
@@ -238,11 +238,12 @@
     setBooks(list || books.map(b => bare(b, LATE)));
   }
   /* 날짜 · 달을 옮길 때 — 다시 읽어 확인한 뒤에 그린다. 연달아 누르면 마지막 것만 그린다 */
-  let goNo = 0;
+  let goNo = 0, going = 0;
   async function go() {
     const n = ++goNo, side = host.querySelector("#ocSide");
     if (side) { side.style.opacity = ".45"; side.style.pointerEvents = "none"; }   // 읽는 동안 앞 날짜 칸이 눌리지 않게
-    await loadBooks(); if (n === goNo) render();
+    going++; try { await loadBooks(); } finally { going--; }
+    if (n === goNo) render();
   }
   /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 상담확정 · 취소의 답을 기다리는 중에도 본다.
      지금 그려진 화면의 예약 목록과 다르면 새로 그린다(목록이 통째로 비어도 옛 이름이 남지 않게). 적던 글은 옮겨 담는다 */
@@ -250,7 +251,7 @@
   const nameState = () => [bookRev, namesHidden, namesLate, staffOK].join();
   async function recheck() {
     await loadBooks();
-    if (!host || !cur || drawn === nameState()) return;   // cur 가 없으면 아직 처음 그리기 전
+    if (!host || !cur || going || drawn === nameState()) return;   // cur 가 없으면 아직 처음 그리기 전, going 이면 날짜를 옮기는 중이라 곧 그린다(적던 글이 다른 날짜 칸으로 옮겨지지 않게)
     const put = [...host.querySelectorAll("input[id],textarea[id],select[id]")].filter(e => !e.readOnly).map(e => [e.id, e.value]);   // 적던 인수인계 · 근무자 이름은 그대로 옮긴다
     const on = document.activeElement, at = on && host.contains(on) && on.id ? [on.id, on.selectionStart, on.selectionEnd] : null;
     render();
