@@ -38,7 +38,7 @@
 
   const CS = () => window.DaolConsultSlots;   // consult-slots.js — 상담 시각의 유일한 원본
 
-  let sb = null, useDB = false, bookOK = false, staffOK = false, namesHidden = false,
+  let sb = null, useDB = false, bookOK = false, staffOK = false, staffWait = false, namesHidden = false,
       rows = [], books = [], cur = null, sel = null, host = null, booted = false;
   /* 다른 입구(진단고사 대면상담 · 정시 · 면접 등)의 원장 바쁜 시간 — consult-slots.js fetchBusy(허브 API, 3초 제한).
      못 읽으면 빈 목록 = 지금처럼 이 장부만 보고 연다. */
@@ -159,9 +159,10 @@
     try { sb = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (e) { return; }
     try { const { error } = await sb.from(TBL).select("id").limit(1); useDB = !error; } catch (e) { useDB = false; }
     /* booked_slots 는 예전 버전(슬롯 시각만)도 있을 수 있어 새 칸으로 찔러 본다 */
-    staffOK = false; namesHidden = false;
+    staffOK = false; staffWait = false; namesHidden = false;
     if (staffKey()) {
-      try { const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }); staffOK = !error; }
+      try { const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }); staffOK = !error;
+        staffWait = !!error && error.code === "PGRST202"; }   // 함수가 아직 없음(장부를 잠그기 전) — 열쇠가 틀린 것이 아니다
       catch (e) { staffOK = false; }
     }
     try { const { error } = await sb.from(VIEW).select("id,student_name,confirmed").limit(1); bookOK = !error; }
@@ -190,6 +191,7 @@
       }
       if (!list) {
         const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
+        if (!error && data && data.length && !("student_name" in data[0])) namesHidden = true;   // 열어 둔 사이 장부가 잠겼다
         if (!error) list = (data || []).map(b => namesHidden ? { ...b, id: b.id || null, student_name: b.student_name || "(이름은 직원 열쇠 필요)" } : b);
       }
       books = list || [];
@@ -275,7 +277,8 @@
     if (v === null) return;
     try { if (v.trim()) localStorage.setItem(STAFF_LS, v.trim()); else localStorage.removeItem(STAFF_LS); } catch (e) {}
     await probe(); await loadAll(); render();
-    if (v.trim() && !staffOK) alert("직원 열쇠가 맞지 않습니다. 앞뒤 빈칸 없이 다시 붙여 넣어 주세요.");
+    if (v.trim() && staffWait) alert("직원 열쇠를 저장했습니다. 아직 예약 장부를 잠그기 전이라 지금은 달라지는 것이 없습니다.");
+    else if (v.trim() && !staffOK) alert("직원 열쇠가 맞지 않습니다. 앞뒤 빈칸 없이 다시 붙여 넣어 주세요.");
   }
 
   /* ---------- 경보 ---------- */
@@ -541,7 +544,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         '<button class="now" data-nav="0">이번 달</button></div>' +
         '<div class="oc-rule">상담 ' + esc(CS() ? CS().RULE_TEXT : "") + '</div>' +
         '<div class="sp"></div>' +
-        '<button class="oc-b" data-act="skey" title="상담 예약 학생 이름 보기 · 데스크 취소">' + (staffOK ? "🔑 직원 열쇠 ✓" : "🔑 직원 열쇠") + '</button>' +
+        '<button class="oc-b" data-act="skey" title="상담 예약 학생 이름 보기 · 데스크 취소">' + (staffOK ? "🔑 직원 열쇠 ✓" : staffWait ? "🔑 직원 열쇠 (저장됨)" : "🔑 직원 열쇠") + '</button>' +
         '<button class="oc-b" data-act="vac">방학 기간</button>' +
         '<button class="oc-b" data-act="print">인쇄</button>' +
       '</div>' + banners + alHtml +
