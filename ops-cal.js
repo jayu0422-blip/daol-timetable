@@ -976,7 +976,9 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     render();
   }
 
+  /* 밖에 내놓는 값에는 이름 · 학교 · 예약 번호가 늘 없다(등록이 지워진 뒤 다음 확인 전에도). 부를 때마다 새 사본이라 바꿔도 안쪽 목록은 그대로다 */
   window.DaolOpsCal = { mount, reload: async () => { await loadAll(); render(); },
-                        get rows() { return rows; }, get books() { return books; },
+                        get rows() { return rows.map(r => ({ id: r.id, d: r.d, kind: r.kind, done: !!r.done })); },
+                        get books() { return books.map(b => ({ slot_date: b.slot_date, slot_time: b.slot_time })); },
                         get useDB() { return useDB; }, get bookOK() { return bookOK; } };
 })();
