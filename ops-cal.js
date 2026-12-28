@@ -159,12 +159,7 @@
     try { sb = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (e) { return; }
     try { const { error } = await sb.from(TBL).select("id").limit(1); useDB = !error; } catch (e) { useDB = false; }
     /* booked_slots 는 예전 버전(슬롯 시각만)도 있을 수 있어 새 칸으로 찔러 본다 */
-    staffOK = false; staffWait = false; namesHidden = false;
-    if (staffKey()) {
-      try { const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }); staffOK = !error;
-        staffWait = !!error && error.code === "PGRST202"; }   // 함수가 아직 없음(장부를 잠그기 전) — 열쇠가 틀린 것이 아니다
-      catch (e) { staffOK = false; }
-    }
+    namesHidden = false; await staffCheck();
     try { const { error } = await sb.from(VIEW).select("id,student_name,confirmed").limit(1); bookOK = !error; }
     catch (e) { bookOK = false; }
     if (!bookOK && !staffOK) {   // 잠근 뒤의 공개 뷰(날짜 · 시각만) — 예약 넣기는 되고 이름만 안 보인다
@@ -174,6 +169,16 @@
     if (staffOK) { bookOK = true; namesHidden = false; }
   }
 
+  /* 저장해 둔 직원 열쇠가 지금 먹히는지. staffWait = 함수가 아직 없음(장부를 잠그기 전) — 열쇠가 틀린 것이 아니다 */
+  async function staffCheck() {
+    staffOK = false; staffWait = false;
+    if (!staffKey()) return;
+    try {
+      const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() });
+      staffOK = !error; staffWait = !!error && error.code === "PGRST202";
+    } catch (e) {}
+    if (staffOK) { bookOK = true; namesHidden = false; }
+  }
   async function loadAll() {
     if (useDB) {
       const { data, error } = await sb.from(TBL).select("*").order("d", { ascending: true });
@@ -182,6 +187,7 @@
 
     const busyP = (CS() && CS().fetchBusy) ? CS().fetchBusy(todayISO(), addDays(todayISO(), 90)) : Promise.resolve(null);
     books = [];
+    if (sb && !staffOK && staffKey()) await staffCheck();   // 열어 둔 사이 장부가 잠겼으면 저장해 둔 열쇠로 이어 읽는다
     if (bookOK) {
       const from = addDays(todayISO(), -120);
       let list = null;
@@ -191,7 +197,7 @@
       }
       if (!list) {
         const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
-        if (!error && data && data.length && !("student_name" in data[0])) namesHidden = true;   // 열어 둔 사이 장부가 잠겼다
+        if (!error && data && data.length) namesHidden = !("student_name" in data[0]);   // 열어 둔 사이 장부가 잠기거나 다시 열렸다
         if (!error) list = (data || []).map(b => namesHidden ? { ...b, id: b.id || null, student_name: b.student_name || "(이름은 직원 열쇠 필요)" } : b);
       }
       books = list || [];
@@ -256,15 +262,16 @@
     }
   }
   async function bookCancel(id) {
-    if (!staffOK && staffKey()) await probe();   // 열어 둔 화면에서 그사이 장부가 잠겼을 수 있다 — 직원 열쇠 길이 생겼으면 그 길로
+    if (!staffOK && staffKey()) await staffCheck();   // 열어 둔 화면에서 그사이 장부가 잠겼을 수 있다 — 직원 열쇠 길이 생겼으면 그 길로
     if (staffOK) {   // 이름을 보는 열쇠와 같은 열쇠로만 취소된다
+      if (!id || id === "null") { await loadAll(); render(); throw new Error("예약 목록을 새로 불러왔습니다. 취소할 예약을 다시 눌러 주세요."); }   // 이름이 가려진 줄에는 예약 번호가 없다
       const { data, error } = await sb.rpc("staff_cancel_booking", { p_key: staffKey(), p_id: id });
       if (error) throw error;
       if (data === "not_found") throw new Error("예약을 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
       if (data !== "ok" && data !== "already") throw new Error("취소됐는지 확인하지 못했습니다. 화면을 새로 고쳐 확인해 주세요.");
       return;
     }
-    if (namesHidden || !id) throw new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
+    if (namesHidden || !id || id === "null") throw new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.");
     const { error } = await sb.from("bookings").update({ canceled: true }).eq("id", id);
     if (error) throw error.code === "42501" ? new Error("위의 「🔑 직원 열쇠」를 넣은 뒤 다시 눌러 주세요.") : error;   // 권한이 닫혔음
     /* 공개 키 수정은 오류 없이 0줄로 끝날 수 있다(읽기 정책이 없어서) — 정말 빠졌는지 다시 본다 */
