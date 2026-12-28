@@ -187,13 +187,14 @@
     if (staffOK) { bookOK = true; namesHidden = false; }
   }
   async function loadAll() {
+    const bk = loadBooks();   // 예약부터 — 다른 표의 답이 늦어도 이름을 볼 수 있는 PC 인지는 먼저 확인된다
     if (useDB) {
       const { data, error } = await sb.from(TBL).select("*").order("d", { ascending: true });
       if (error) { useDB = false; rows = lsRead(); } else rows = data || [];
     } else rows = lsRead();
 
     const busyP = (CS() && CS().fetchBusy) ? CS().fetchBusy(todayISO(), addDays(todayISO(), 90)) : Promise.resolve(null);
-    await loadBooks();
+    await bk;
     const busy = await busyP;
     if (busy) extBusy = busy;
   }
@@ -241,12 +242,14 @@
     if (side) { side.style.opacity = ".45"; side.style.pointerEvents = "none"; }   // 읽는 동안 앞 날짜 칸이 눌리지 않게
     await loadBooks(); if (n === goNo) render();
   }
-  /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 이름이 가려지거나 다시 보이게 됐을 때만 새로 그린다(적던 글이 흐트러지지 않게) */
-  let saving = false;   // 상담확정을 보내는 중 — 끝나면 어차피 다시 읽고 그린다
+  /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 상담확정 · 취소의 답을 기다리는 중에도 본다.
+     지금 그려진 화면과 이름 보임이 달라졌을 때만 새로 그린다(적던 글이 흐트러지지 않게) */
+  let saving = false, drawn = "";   // saving = 상담확정을 보내는 중
+  const nameState = () => [namesHidden, namesLate, staffOK].join();
   async function recheck() {
-    if (!host || !cur || saving || document.visibilityState !== "visible") return;
-    const was = [namesHidden, namesLate, staffOK].join(); await loadBooks();
-    if (saving || was === [namesHidden, namesLate, staffOK].join()) return;
+    if (!host || !cur) return;
+    await loadBooks();
+    if (drawn === nameState()) return;
     const put = [...host.querySelectorAll("input[id],textarea[id],select[id]")].filter(e => !e.readOnly).map(e => [e.id, e.value]);   // 적던 인수인계 · 근무자 이름은 그대로 옮긴다
     const on = document.activeElement, at = on && host.contains(on) && on.id ? [on.id, on.selectionStart, on.selectionEnd] : null;
     render();
@@ -523,6 +526,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
 
   /* ---------- 렌더 ---------- */
   function render() {
+    drawn = nameState();
     if (!host) return;
     const y = cur.getFullYear(), m = cur.getMonth() + 1;
     const first = new Date(y, m - 1, 1), last = new Date(y, m, 0);
@@ -767,7 +771,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     const subs = (C ? C.SUBJECTS : []);
     const tmin = C ? C.testMinutes(form.subs) : 0;
     const arr = (C && form.time) ? C.arriveTime(form.time, form.subs) : null;
-    const canBook = bookOK && form.time && form.name.trim() && form.phone.trim() && form.subs.length;
+    const canBook = !saving && bookOK && form.time && form.name.trim() && form.phone.trim() && form.subs.length;
 
     el.innerHTML = todayPanel() +
       '<h3>' + p[1] + '월 ' + p[2] + '일 (' + dow + ')' + (d === t ? ' · 오늘' : '') + '</h3>' +
@@ -819,7 +823,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
               ? '<b>' + esc(form.time) + ' 상담</b> · ' + (tmin ? '<b>' + esc(arr) + ' 도착</b> (레벨테스트 ' + tmin + '분)'
                                                               : '<b>' + esc(form.time) + ' 도착</b> (레벨테스트 없음)')
               : '위에서 상담 시각을 먼저 고르세요.') + '</div>' +
-          '<button class="oc-b p" id="bkGo" style="width:100%;margin-top:8px"' + (canBook ? "" : " disabled") + '>상담확정</button>' +
+          '<button class="oc-b p" id="bkGo" style="width:100%;margin-top:8px"' + (canBook ? "" : " disabled") + '>' + (saving ? "확정하는 중…" : "상담확정") + '</button>' +
           '<div class="oc-err" id="bkErr" hidden></div>' +
           '<div class="oc-note">상담확정을 누르면 그 자리가 잠깁니다. 학부모님께는 저절로 나가지 않으니 ' +
             '<b>안내 문자를 따로 보내셔야 합니다</b>. 노션 「신규상담」에도 자동으로 올라갑니다.</div>'
@@ -898,7 +902,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     if ($("bkGo")) $("bkGo").onclick = async () => {
       keep();
       const C = CS(), err = $("bkErr");
-      const show = m => { err.hidden = false; err.textContent = m; };
+      const show = m => { const x = host.querySelector("#bkErr") || err; x.hidden = false; x.textContent = m; };   // 기다리는 사이 새로 그렸으면 지금 화면의 칸에
       err.hidden = true;
       const phone = form.phone.replace(/\D/g, "");
       if (phone.length < 10) return show("연락처를 11자리로 확인해 주세요.");
@@ -915,11 +919,11 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       };
       $("bkGo").disabled = true; $("bkGo").textContent = "확정하는 중…"; saving = true;
       try {
-        await bookInsert(rec);
+        await bookInsert(rec); saving = false;
         form = { date: d, time: "", name: "", school: "", div: form.div, grade: "", phone: "", subs: [] };
         await loadAll(); render();
       } catch (e) {
-        $("bkGo").disabled = false; $("bkGo").textContent = "상담확정";
+        const go = host.querySelector("#bkGo"); if (go) { go.disabled = false; go.textContent = "상담확정"; }
         show(e.message || "저장하지 못했습니다.");
       } finally { saving = false; }
     };
@@ -958,7 +962,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       await probe();
       await loadAll();
       cur = new Date(); sel = todayISO(); form.date = sel;
-      setInterval(recheck, 60000); document.addEventListener("visibilitychange", recheck); window.addEventListener("pageshow", e => { if (e.persisted) recheck(); });
+      setInterval(recheck, 60000); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") recheck(); }); window.addEventListener("pageshow", e => { if (e.persisted) recheck(); });
     }
     render();
   }
