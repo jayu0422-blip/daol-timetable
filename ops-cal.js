@@ -275,7 +275,7 @@
     if (v === null) return;
     try { if (v.trim()) localStorage.setItem(STAFF_LS, v.trim()); else localStorage.removeItem(STAFF_LS); } catch (e) {}
     await probe(); await loadAll(); render();
-    if (v.trim() && !staffOK) alert("직원 열쇠가 맞지 않거나 아직 준비되지 않았습니다. 원장님께 확인해 주세요.");
+    if (v.trim() && !staffOK) alert("직원 열쇠가 맞지 않습니다. 앞뒤 빈칸 없이 다시 붙여 넣어 주세요.");
   }
 
   /* ---------- 경보 ---------- */
