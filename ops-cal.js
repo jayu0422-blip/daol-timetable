@@ -172,12 +172,16 @@
     if (staffOK) { bookOK = true; namesHidden = false; }
   }
 
+  /* 장부 답은 5초까지만 기다린다. 서버가 「안 된다」고 한 것(28 · 42 · PGRST 로 시작)과 답을 못 받은 것(끊김 · 시간 초과)을 가른다 */
+  const lim = () => { const c = new AbortController(); setTimeout(() => c.abort(), 5000); return c.signal; };
+  const refused = e => /^(28|42|PGRST)/.test(String((e && e.code) || ""));
+
   /* 이 PC 의 열쇠가 장부에 등록돼 있는지 */
   async function staffCheck() {
     staffOK = false;
     if (!staffKey()) return;
     try {
-      const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }).abortSignal(AbortSignal.timeout(5000));
+      const { error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }).abortSignal(lim());
       staffOK = !error;
     } catch (e) {}
     if (staffOK) { bookOK = true; namesHidden = false; }
@@ -198,18 +202,22 @@
      등록이 지워졌거나 장부가 잠겼으면 받아 둔 이름을 그 자리에서 버리고 날짜 · 시각만 남긴다. 답을 못 받았을 때도 이름만 버린다(찬 시각이 빈 시각처럼 보이지 않게). */
   const bare = (b, why) => ({ slot_date: b.slot_date, slot_time: b.slot_time, id: null, student_name: why });
   const LATE = "(이름을 다시 읽지 못함)";
-  let bookQ = Promise.resolve();
-  const loadBooks = () => (bookQ = bookQ.then(readBooks, readBooks));   // 한 번에 하나씩 — 늦게 온 옛 답이 가린 이름을 되살리지 않게
+  let bookRun = null, bookNext = null;
+  /* 한 번에 하나씩 — 늦게 온 옛 답이 가린 이름을 되살리지 않게. 읽는 사이 여러 번 부르면 뒤에 한 번만 더 읽는다 */
+  function loadBooks() {
+    if (!bookRun) return (bookRun = readBooks().finally(() => { bookRun = null; }));
+    return bookNext || (bookNext = bookRun.then(() => { bookNext = null; return loadBooks(); }));
+  }
   async function readBooks() {
-    const lim = () => AbortSignal.timeout(5000), from = addDays(todayISO(), -120);
+    const from = addDays(todayISO(), -120);
     let list = null, late = false;
     try {
       if (sb && !staffOK && staffKey()) await staffCheck();   // 열어 둔 사이 장부가 잠겼으면 저장해 둔 열쇠로 이어 읽는다
-      if (!bookOK) return;
+      if (!bookOK) { namesLate = books.length > 0; books = books.map(b => bare(b, LATE)); return; }
       if (staffOK) {
         const { data, error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: from, p_to: addDays(todayISO(), 365) }).abortSignal(lim());
         if (!error) list = (data || []).filter(b => !b.canceled);
-        else if (error.code) { staffOK = false; namesHidden = true; }   // 서버가 거절함 — 아래에서 날짜 · 시각만이라도 채운다
+        else if (refused(error)) { staffOK = false; namesHidden = true; }   // 서버가 거절함 — 아래에서 날짜 · 시각만이라도 채운다
         else late = true;
       }
       if (!list) {
@@ -234,10 +242,17 @@
     await loadBooks(); if (n === goNo) render();
   }
   /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 이름이 가려지거나 다시 보이게 됐을 때만 새로 그린다(적던 글이 흐트러지지 않게) */
+  let saving = false;   // 상담확정을 보내는 중 — 끝나면 어차피 다시 읽고 그린다
   async function recheck() {
-    if (!host || !booted || document.visibilityState !== "visible") return;
+    if (!host || !cur || saving || document.visibilityState !== "visible") return;
     const was = [namesHidden, namesLate, staffOK].join(); await loadBooks();
-    if (was !== [namesHidden, namesLate, staffOK].join()) render();
+    if (saving || was === [namesHidden, namesLate, staffOK].join()) return;
+    const put = [...host.querySelectorAll("input[id],textarea[id],select[id]")].filter(e => !e.readOnly).map(e => [e.id, e.value]);   // 적던 인수인계 · 근무자 이름은 그대로 옮긴다
+    const on = document.activeElement, at = on && host.contains(on) && on.id ? [on.id, on.selectionStart, on.selectionEnd] : null;
+    render();
+    put.forEach(([id, v]) => { const e = host.querySelector("#" + id); if (e) e.value = v; });
+    const e = at && host.querySelector("#" + at[0]);
+    if (e) { e.focus(); try { e.setSelectionRange(at[1], at[2]); } catch (x) {} }
   }
 
   async function save(row) {
@@ -321,7 +336,8 @@
       if (staffKey() !== k) { alert("이 브라우저가 저장을 막고 있어 등록하지 못했습니다. 시크릿 창이 아닌 보통 창에서 다시 열어 주세요."); return; }
     }
     regNo = hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(staffKey())));
-    await probe(); await loadAll(); render();
+    if (!useDB || !bookOK) await probe();   // 처음 열 때 장부를 못 읽었던 화면만 처음부터 다시 본다
+    await loadAll(); render();
   }
   async function regCopy(btn) {
     try { await navigator.clipboard.writeText(regNo); btn.textContent = "복사했습니다"; }
@@ -897,7 +913,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         subjects: form.subs.join(","), level_test_min: tmin,
         source: "desk", confirmed: true, status: "상담확정", synced: false
       };
-      $("bkGo").disabled = true; $("bkGo").textContent = "확정하는 중…";
+      $("bkGo").disabled = true; $("bkGo").textContent = "확정하는 중…"; saving = true;
       try {
         await bookInsert(rec);
         form = { date: d, time: "", name: "", school: "", div: form.div, grade: "", phone: "", subs: [] };
@@ -905,7 +921,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       } catch (e) {
         $("bkGo").disabled = false; $("bkGo").textContent = "상담확정";
         show(e.message || "저장하지 못했습니다.");
-      }
+      } finally { saving = false; }
     };
     el.querySelectorAll("[data-bcancel]").forEach(b => b.onclick = async () => {
       if (!confirm("이 예약을 취소할까요? 그 시간은 다시 열립니다.\n(문자가 이미 나갔다면 따로 연락해 주세요.)")) return;
