@@ -203,6 +203,8 @@
      등록이 지워졌거나 장부가 잠겼으면 받아 둔 이름을 그 자리에서 버리고 날짜 · 시각만 남긴다. 답을 못 받았을 때도 이름만 버린다(찬 시각이 빈 시각처럼 보이지 않게). */
   const bare = (b, why) => ({ slot_date: b.slot_date, slot_time: b.slot_time, id: null, student_name: why });
   const LATE = "(이름을 다시 읽지 못함)";
+  let bookRev = 0;   // 들고 있는 예약 목록이 바뀔 때마다 오른다 — 그려진 화면이 옛 목록인지 가린다
+  const setBooks = list => { if (JSON.stringify(list) !== JSON.stringify(books)) bookRev++; books = list; };
   let bookRun = null, bookNext = null;
   /* 한 번에 하나씩 — 늦게 온 옛 답이 가린 이름을 되살리지 않게. 읽는 사이 여러 번 부르면 뒤에 한 번만 더 읽는다 */
   function loadBooks() {
@@ -214,7 +216,7 @@
     let list = null, late = false;
     try {
       if (sb && !staffOK && staffKey()) await staffCheck();   // 열어 둔 사이 장부가 잠겼으면 저장해 둔 열쇠로 이어 읽는다
-      if (!bookOK) { namesLate = books.length > 0; books = books.map(b => bare(b, LATE)); return; }
+      if (!bookOK) { namesLate = books.length > 0; setBooks(books.map(b => bare(b, LATE))); return; }
       if (staffOK) {
         const { data, error } = await sb.rpc("staff_bookings", { p_key: staffKey(), p_from: from, p_to: addDays(todayISO(), 365) }).abortSignal(lim());
         if (!error) list = (data || []).filter(b => !b.canceled);
@@ -233,7 +235,7 @@
       }
     } catch (e) { late = true; }
     namesLate = late;
-    books = list || books.map(b => bare(b, LATE));
+    setBooks(list || books.map(b => bare(b, LATE)));
   }
   /* 날짜 · 달을 옮길 때 — 다시 읽어 확인한 뒤에 그린다. 연달아 누르면 마지막 것만 그린다 */
   let goNo = 0;
@@ -243,13 +245,12 @@
     await loadBooks(); if (n === goNo) render();
   }
   /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 상담확정 · 취소의 답을 기다리는 중에도 본다.
-     지금 그려진 화면과 이름 보임이 달라졌을 때만 새로 그린다(적던 글이 흐트러지지 않게) */
+     지금 그려진 화면의 예약 목록과 다르면 새로 그린다(목록이 통째로 비어도 옛 이름이 남지 않게). 적던 글은 옮겨 담는다 */
   let saving = false, drawn = "";   // saving = 상담확정을 보내는 중
-  const nameState = () => [namesHidden, namesLate, staffOK].join();
+  const nameState = () => [bookRev, namesHidden, namesLate, staffOK].join();
   async function recheck() {
-    if (!host || !cur) return;
     await loadBooks();
-    if (drawn === nameState()) return;
+    if (!host || !cur || drawn === nameState()) return;   // cur 가 없으면 아직 처음 그리기 전
     const put = [...host.querySelectorAll("input[id],textarea[id],select[id]")].filter(e => !e.readOnly).map(e => [e.id, e.value]);   // 적던 인수인계 · 근무자 이름은 그대로 옮긴다
     const on = document.activeElement, at = on && host.contains(on) && on.id ? [on.id, on.selectionStart, on.selectionEnd] : null;
     render();
@@ -960,9 +961,9 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       booted = true;
       host.innerHTML = '<div style="padding:26px 18px;color:#5F6B80;font-size:13px">월간 일정표 불러오는 중…</div>';
       await probe();
+      setInterval(recheck, 60000); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") recheck(); }); window.addEventListener("pageshow", e => { if (e.persisted) recheck(); });
       await loadAll();
       cur = new Date(); sel = todayISO(); form.date = sel;
-      setInterval(recheck, 60000); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") recheck(); }); window.addEventListener("pageshow", e => { if (e.persisted) recheck(); });
     }
     render();
   }
