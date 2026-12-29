@@ -29,12 +29,19 @@
   const TBL = "ops_calendar";
   const VIEW = "booked_slots";
   const LS = "daol_ops_cal_v1";
+  /* 이 PC 등록(2026-12-28) — 예약 장부를 이름까지 읽고 데스크에서 취소할 때 쓰는 직원 열쇠(staff_bookings · staff_cancel_booking).
+     열쇠는 이 브라우저 안에서 저절로 만들고 화면에도 보이지 않는다. 밖으로 알리는 것은 그 지문(sha256)인 「등록 번호」뿐이라 남이 봐도 열 수 없다.
+     맡은 사람이 등록 번호를 장부(staff_devices)에 넣으면 이 PC 에서 이름이 보인다. PC · 브라우저마다 한 번씩 등록한다. */
+  const STAFF_LS = "daol_staff_key";
+  const staffKey = () => { try { return localStorage.getItem(STAFF_LS) || ""; } catch (e) { return ""; } };
+  let regNo = "";   // 펴 놓은 등록 번호
+  const hexOf = (b) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
   const DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const GRADES = { "중등": ["중1", "중2", "중3"], "고등": ["고1", "고2", "고3", "N수"] };
 
   const CS = () => window.DaolConsultSlots;   // consult-slots.js — 상담 시각의 유일한 원본
 
-  let sb = null, useDB = false, bookOK = false,
+  let sb = null, useDB = false, bookOK = false, staffOK = false, namesHidden = false, namesLate = false,
       rows = [], books = [], cur = null, sel = null, host = null, booted = false;
   /* 다른 입구(진단고사 대면상담 · 정시 · 면접 등)의 원장 바쁜 시간 — consult-slots.js fetchBusy(허브 API, 3초 제한).
      못 읽으면 빈 목록 = 지금처럼 이 장부만 보고 연다. */
@@ -141,8 +148,13 @@
   }
   const slotsOn = d => slotDetailOn(d).filter(x => x.open).map(x => x.time);
   const closedSlotsOn = d => slotDetailOn(d).filter(x => !x.open);
-  const bookedOn = (d, t) => books.find(b => b.slot_date === d && b.slot_time === t) || null;
-  const booksOn = d => books.filter(b => b.slot_date === d)
+  /* 화면에 그릴 예약은 이 두 곳으로만 나간다. 지금 고른 날짜 · 달을 아직 확인하기 전(going)이거나, 날이 바뀌었거나, 마지막 확인이 2분을 넘었으면
+     누가 그리든 이름을 주지 않는다 — 날짜 · 시각만 준다 */
+  let going = 0, readAt = 0, readDay = "";
+  const hold = () => going > 0 || readDay !== todayISO() || Date.now() - readAt > 120000;
+  const shown = () => hold() ? books.map(b => bare(b, "(이름을 확인하는 중)")) : books;
+  const bookedOn = (d, t) => shown().find(b => b.slot_date === d && b.slot_time === t) || null;
+  const booksOn = d => shown().filter(b => b.slot_date === d)
                             .sort((a, b) => (a.slot_time || "") < (b.slot_time || "") ? -1 : 1);
 
   /* ---------- 저장소 ---------- */
@@ -155,25 +167,103 @@
     try { sb = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (e) { return; }
     try { const { error } = await sb.from(TBL).select("id").limit(1); useDB = !error; } catch (e) { useDB = false; }
     /* booked_slots 는 예전 버전(슬롯 시각만)도 있을 수 있어 새 칸으로 찔러 본다 */
+    namesHidden = false; await staffCheck();
     try { const { error } = await sb.from(VIEW).select("id,student_name,confirmed").limit(1); bookOK = !error; }
     catch (e) { bookOK = false; }
+    if (!bookOK && !staffOK) {   // 잠근 뒤의 공개 뷰(날짜 · 시각만) — 예약 넣기는 되고 이름만 안 보인다
+      try { const { error } = await sb.from(VIEW).select("slot_date,slot_time").limit(1); if (!error) { bookOK = true; namesHidden = true; } }
+      catch (e) {}
+    }
+    if (staffOK) { bookOK = true; namesHidden = false; }
   }
 
+  /* 장부 답은 5초까지만 기다린다. 서버가 「안 된다」고 한 것(28 · 42 · PGRST 로 시작)과 답을 못 받은 것(끊김 · 시간 초과)을 가른다 */
+  const ask = q => { const c = new AbortController(); return Promise.race([q.abortSignal(c.signal), new Promise(done => setTimeout(() => { c.abort(); done({ data: null, error: { message: "시간 초과" } }); }, 5000))]); };
+  const refused = e => /^(28|42|PGRST)/.test(String((e && e.code) || ""));
+
+  /* 이 PC 의 열쇠가 장부에 등록돼 있는지 */
+  async function staffCheck() {
+    staffOK = false;
+    if (!staffKey()) return;
+    try {
+      const { error } = await ask(sb.rpc("staff_bookings", { p_key: staffKey(), p_from: todayISO(), p_to: todayISO() }));
+      staffOK = !error;
+    } catch (e) {}
+    if (staffOK) { bookOK = true; namesHidden = false; }
+  }
   async function loadAll() {
+    const bk = loadBooks();   // 예약부터 — 다른 표의 답이 늦어도 이름을 볼 수 있는 PC 인지는 먼저 확인된다
     if (useDB) {
       const { data, error } = await sb.from(TBL).select("*").order("d", { ascending: true });
       if (error) { useDB = false; rows = lsRead(); } else rows = data || [];
     } else rows = lsRead();
 
     const busyP = (CS() && CS().fetchBusy) ? CS().fetchBusy(todayISO(), addDays(todayISO(), 90)) : Promise.resolve(null);
-    books = [];
-    if (bookOK) {
-      const from = addDays(todayISO(), -120);
-      const { data, error } = await sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date");
-      if (!error) books = data || [];
-    }
+    await bk;
     const busy = await busyP;
     if (busy) extBusy = busy;
+    if (Date.now() - readAt > 5000 && !namesLate) await loadBooks();   // 다른 표를 오래 기다렸으면 그리기 바로 앞에 이름을 다시 확인한다
+  }
+
+  /* 예약 목록 읽기 — 학생 이름은 「지금도 볼 수 있는 PC」라고 방금 확인된 동안만 들고 있는다.
+     등록이 지워졌거나 장부가 잠겼으면 받아 둔 이름을 그 자리에서 버리고 날짜 · 시각만 남긴다. 답을 못 받았을 때도 이름만 버린다(찬 시각이 빈 시각처럼 보이지 않게). */
+  const bare = (b, why) => ({ slot_date: b.slot_date, slot_time: b.slot_time, id: null, student_name: why });
+  const LATE = "(이름을 다시 읽지 못함)";
+  let bookRev = 0;   // 들고 있는 예약 목록이 바뀔 때마다 오른다 — 그려진 화면이 옛 목록인지 가린다
+  const setBooks = list => { if (JSON.stringify(list) !== JSON.stringify(books)) bookRev++; books = list; };
+  let bookRun = null, bookNext = null;
+  /* 한 번에 하나씩 — 늦게 온 옛 답이 가린 이름을 되살리지 않게. 읽는 사이 여러 번 부르면 뒤에 한 번만 더 읽는다 */
+  function loadBooks() {
+    if (!bookRun) return (bookRun = readBooks().finally(() => { bookRun = null; readAt = Date.now(); readDay = todayISO(); }));
+    return bookNext || (bookNext = bookRun.then(() => { bookNext = null; return loadBooks(); }));
+  }
+  async function readBooks() {
+    const from = addDays(todayISO(), -120);
+    let list = null, late = false;
+    try {
+      if (sb && !staffOK && staffKey()) await staffCheck();   // 열어 둔 사이 장부가 잠겼으면 저장해 둔 열쇠로 이어 읽는다
+      if (!bookOK) { namesLate = books.length > 0; setBooks(books.map(b => bare(b, LATE))); return; }
+      if (staffOK) {
+        const { data, error } = await ask(sb.rpc("staff_bookings", { p_key: staffKey(), p_from: from, p_to: addDays(todayISO(), 365) }));
+        if (!error) list = (data || []).filter(b => !b.canceled);
+        else if (refused(error)) { staffOK = false; namesHidden = true; }   // 서버가 거절함 — 아래에서 날짜 · 시각만이라도 채운다
+        else late = true;
+      }
+      if (!list) {
+        const { data, error } = await ask(sb.from(VIEW).select("*").gte("slot_date", from).order("slot_date"));
+        if (error) late = true;
+        else {
+          const got = data || [], shut = got.length > 0 && !("student_name" in got[0]);
+          if (got.length && !late) namesHidden = shut;   // 열어 둔 사이 장부가 잠기거나 다시 열렸다
+          list = got.map(b => shut ? bare(b, late ? LATE : "(이름은 등록한 PC에서)") : b);
+          if (!shut) late = false;
+        }
+      }
+    } catch (e) { late = true; }
+    namesLate = late;
+    setBooks(list || books.map(b => bare(b, LATE)));
+  }
+  /* 날짜 · 달을 옮길 때 — 다시 읽어 확인한 뒤에 그린다. 연달아 누르면 마지막 것만 그린다 */
+  let goNo = 0;
+  const dim = () => { const s = host.querySelector("#ocSide"); if (s) { s.style.opacity = ".45"; s.style.pointerEvents = "none"; } };   // 읽는 동안 오른쪽 칸이 눌리지 않게
+  async function go() {
+    const n = ++goNo; dim();
+    going++; try { await loadBooks(); } finally { going--; }
+    if (n === goNo) render();
+  }
+  /* 화면을 켜 둔 동안 1분마다, 다른 창에서 돌아왔을 때 바로 다시 본다. 상담확정 · 취소의 답을 기다리는 중에도 본다.
+     지금 그려진 화면의 예약 목록과 다르면 새로 그린다(목록이 통째로 비어도 옛 이름이 남지 않게). 적던 글은 옮겨 담는다 */
+  let saving = false, drawn = "";   // saving = 상담확정을 보내는 중
+  const nameState = () => [bookRev, namesHidden, namesLate, staffOK, hold()].join();
+  async function recheck() {
+    await loadBooks();
+    if (!host || !cur || going || drawn === nameState()) return;   // cur 가 없으면 아직 처음 그리기 전, going 이면 날짜를 옮기는 중이라 곧 그린다(적던 글이 다른 날짜 칸으로 옮겨지지 않게)
+    const put = [...host.querySelectorAll("input[id],textarea[id],select[id]")].filter(e => !e.readOnly).map(e => [e.id, e.value]);   // 적던 인수인계 · 근무자 이름은 그대로 옮긴다
+    const on = document.activeElement, at = on && host.contains(on) && on.id ? [on.id, on.selectionStart, on.selectionEnd] : null;
+    render();
+    put.forEach(([id, v]) => { const e = host.querySelector("#" + id); if (e) e.value = v; });
+    const e = at && host.querySelector("#" + at[0]);
+    if (e) { e.focus(); try { e.setSelectionRange(at[1], at[2]); } catch (x) {} }
   }
 
   async function save(row) {
@@ -232,8 +322,37 @@
     }
   }
   async function bookCancel(id) {
+    if (!staffOK && staffKey()) await staffCheck();   // 열어 둔 화면에서 그사이 장부가 잠겼을 수 있다 — 직원 열쇠 길이 생겼으면 그 길로
+    if (staffOK) {   // 이름을 보는 열쇠와 같은 열쇠로만 취소된다
+      if (!id || id === "null") { await loadAll(); render(); throw new Error("예약 목록을 새로 불러왔습니다. 취소할 예약을 다시 눌러 주세요."); }   // 이름이 가려진 줄에는 예약 번호가 없다
+      const { data, error } = await sb.rpc("staff_cancel_booking", { p_key: staffKey(), p_id: id });
+      if (error && error.code === "28000") { await loadBooks(); render(); throw new Error("이 PC 등록이 지워져 있습니다. 위의 「🔑 이 PC 등록」 단추에서 다시 등록해 주세요."); }   // 받아 둔 이름도 같이 버린다
+      if (error) throw error;
+      if (data === "not_found") throw new Error("예약을 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
+      if (data !== "ok" && data !== "already") throw new Error("취소됐는지 확인하지 못했습니다. 화면을 새로 고쳐 확인해 주세요.");
+      return;
+    }
+    if (namesHidden || !id || id === "null") throw new Error("이 PC 등록이 끝난 뒤 다시 눌러 주세요. 위의 「🔑 이 PC 등록」 단추에서 합니다.");
     const { error } = await sb.from("bookings").update({ canceled: true }).eq("id", id);
-    if (error) throw error;
+    if (error) throw error.code === "42501" ? new Error("이 PC 등록이 끝난 뒤 다시 눌러 주세요. 위의 「🔑 이 PC 등록」 단추에서 합니다.") : error;   // 권한이 닫혔음
+    /* 공개 키 수정은 오류 없이 0줄로 끝날 수 있다(읽기 정책이 없어서) — 정말 빠졌는지 다시 본다 */
+    const { data: still, error: e2 } = await sb.from(VIEW).select("slot_date").eq("id", id).limit(1);
+    if (e2 || (still && still.length)) throw new Error("취소가 저장되지 않았습니다. 이 PC 등록이 끝난 뒤 다시 눌러 주세요. 위의 「🔑 이 PC 등록」 단추에서 합니다.");
+  }
+  async function regOpen() {
+    if (regNo) { regNo = ""; render(); return; }
+    if (!staffOK && !/^[0-9a-f]{64}$/.test(staffKey())) {   // 없거나 예전에 손으로 넣던 값 — 새로 만든다
+      const k = hexOf(crypto.getRandomValues(new Uint8Array(32)));
+      try { localStorage.setItem(STAFF_LS, k); } catch (e) {}
+      if (staffKey() !== k) { alert("이 브라우저가 저장을 막고 있어 등록하지 못했습니다. 시크릿 창이 아닌 보통 창에서 다시 열어 주세요."); return; }
+    }
+    regNo = hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(staffKey())));
+    if (!useDB || !bookOK) await probe();   // 처음 열 때 장부를 못 읽었던 화면만 처음부터 다시 본다
+    await loadAll(); render();
+  }
+  async function regCopy(btn) {
+    try { await navigator.clipboard.writeText(regNo); btn.textContent = "복사했습니다"; }
+    catch (e) { const x = host.querySelector("#ocReg"); x.focus(); x.select(); btn.textContent = "Ctrl + C 를 눌러 주세요"; }
   }
 
   /* ---------- 경보 ---------- */
@@ -415,6 +534,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
 
   /* ---------- 렌더 ---------- */
   function render() {
+    drawn = nameState();
     if (!host) return;
     const y = cur.getFullYear(), m = cur.getMonth() + 1;
     const first = new Date(y, m - 1, 1), last = new Date(y, m, 0);
@@ -486,7 +606,14 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
       (bookOK ? "" :
         '<div class="oc-warn"><b>상담 예약이 아직 꺼져 있습니다.</b> 같은 SQL 편집기에서 ' +
         '<code>supabase_consult.sql</code> 도 한 번 실행해야 데스크에서 상담을 잡을 수 있습니다. ' +
-        '(그 전까지 시간대는 보이지만 확정 버튼은 눌리지 않습니다.)</div>');
+        '(그 전까지 시간대는 보이지만 확정 버튼은 눌리지 않습니다.)</div>') +
+      (namesLate ?
+        '<div class="oc-warn"><b>예약을 다시 읽지 못해 학생 이름을 가렸습니다.</b> 인터넷을 확인하고 날짜를 한 번 누르면 다시 읽습니다. 찬 시각은 마지막으로 읽은 그대로입니다.</div>' : namesHidden ?
+        '<div class="oc-warn"><b>상담 예약 학생 이름이 가려져 있습니다.</b> 위의 「🔑 이 PC 등록」을 한 번 하면 이름이 보이고 취소도 됩니다.</div>' : "") +
+      (regNo ?
+        '<div class="oc-warn"><b>이 PC 의 등록 번호</b> <input id="ocReg" readonly value="' + regNo + '" onfocus="this.select()" style="width:min(520px,100%);font:12px monospace;padding:4px 6px"> ' +
+        '<button class="oc-b" data-act="regcopy">복사</button> ' +
+        (staffOK ? '등록이 끝난 PC 입니다.' : '복사한 번호를 SYSTEM 인수인계에 붙여 넣어 주세요. 등록이 끝난 뒤 이 화면을 새로 고치면 「이 PC 등록됨 ✓」로 바뀝니다.') + '</div>' : "");
 
     host.className = "oc";
     host.innerHTML =
@@ -497,6 +624,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         '<button class="now" data-nav="0">이번 달</button></div>' +
         '<div class="oc-rule">상담 ' + esc(CS() ? CS().RULE_TEXT : "") + '</div>' +
         '<div class="sp"></div>' +
+        '<button class="oc-b" data-act="skey" title="상담 예약 학생 이름 보기 · 데스크 취소">' + (staffOK ? "🔑 이 PC 등록됨 ✓" : staffKey() ? "🔑 이 PC 등록 (기다리는 중)" : "🔑 이 PC 등록") + '</button>' +
         '<button class="oc-b" data-act="vac">방학 기간</button>' +
         '<button class="oc-b" data-act="print">인쇄</button>' +
       '</div>' + banners + alHtml +
@@ -522,20 +650,23 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     host.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
       const n = +b.dataset.nav;
       cur = (n === 0) ? new Date() : new Date(cur.getFullYear(), cur.getMonth() + n, 1);
-      render();
+      go();
     });
     host.querySelector('[data-act="print"]').onclick = () => window.print();
     host.querySelector('[data-act="vac"]').onclick = vacDialog;
+    host.querySelector('[data-act="skey"]').onclick = regOpen;
+    if (regNo) host.querySelector('[data-act="regcopy"]').onclick = (e) => regCopy(e.currentTarget);
     host.querySelectorAll(".oc-c[data-d]").forEach(c => c.onclick = () => {
       sel = c.dataset.d;
       if (form.date !== sel) form = { date: sel, time: "", name: "", school: "", div: "고등", grade: "", phone: "", subs: [] };
-      render();
+      go();
     });
 
     if (!sel || sel.slice(0, 7) !== iso(y, m, 1).slice(0, 7)) {
       sel = (t.slice(0, 7) === iso(y, m, 1).slice(0, 7)) ? t : iso(y, m, 1);
     }
     side();
+    if (going) dim();
   }
 
   /* 방학 기간 — 월~목 상담(16·22시)은 이 기간에 자동으로 닫힌다 */
@@ -649,7 +780,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     const subs = (C ? C.SUBJECTS : []);
     const tmin = C ? C.testMinutes(form.subs) : 0;
     const arr = (C && form.time) ? C.arriveTime(form.time, form.subs) : null;
-    const canBook = bookOK && form.time && form.name.trim() && form.phone.trim() && form.subs.length;
+    const canBook = !saving && bookOK && form.time && form.name.trim() && form.phone.trim() && form.subs.length;
 
     el.innerHTML = todayPanel() +
       '<h3>' + p[1] + '월 ' + p[2] + '일 (' + dow + ')' + (d === t ? ' · 오늘' : '') + '</h3>' +
@@ -701,7 +832,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
               ? '<b>' + esc(form.time) + ' 상담</b> · ' + (tmin ? '<b>' + esc(arr) + ' 도착</b> (레벨테스트 ' + tmin + '분)'
                                                               : '<b>' + esc(form.time) + ' 도착</b> (레벨테스트 없음)')
               : '위에서 상담 시각을 먼저 고르세요.') + '</div>' +
-          '<button class="oc-b p" id="bkGo" style="width:100%;margin-top:8px"' + (canBook ? "" : " disabled") + '>상담확정</button>' +
+          '<button class="oc-b p" id="bkGo" style="width:100%;margin-top:8px"' + (canBook ? "" : " disabled") + '>' + (saving ? "확정하는 중…" : "상담확정") + '</button>' +
           '<div class="oc-err" id="bkErr" hidden></div>' +
           '<div class="oc-note">상담확정을 누르면 그 자리가 잠깁니다. 학부모님께는 저절로 나가지 않으니 ' +
             '<b>안내 문자를 따로 보내셔야 합니다</b>. 노션 「신규상담」에도 자동으로 올라갑니다.</div>'
@@ -780,7 +911,7 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
     if ($("bkGo")) $("bkGo").onclick = async () => {
       keep();
       const C = CS(), err = $("bkErr");
-      const show = m => { err.hidden = false; err.textContent = m; };
+      const show = m => { const x = host.querySelector("#bkErr") || err; x.hidden = false; x.textContent = m; };   // 기다리는 사이 새로 그렸으면 지금 화면의 칸에
       err.hidden = true;
       const phone = form.phone.replace(/\D/g, "");
       if (phone.length < 10) return show("연락처를 11자리로 확인해 주세요.");
@@ -795,15 +926,15 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
         subjects: form.subs.join(","), level_test_min: tmin,
         source: "desk", confirmed: true, status: "상담확정", synced: false
       };
-      $("bkGo").disabled = true; $("bkGo").textContent = "확정하는 중…";
+      $("bkGo").disabled = true; $("bkGo").textContent = "확정하는 중…"; saving = true;
       try {
-        await bookInsert(rec);
+        await bookInsert(rec); saving = false;
         form = { date: d, time: "", name: "", school: "", div: form.div, grade: "", phone: "", subs: [] };
         await loadAll(); render();
       } catch (e) {
-        $("bkGo").disabled = false; $("bkGo").textContent = "상담확정";
+        const go = host.querySelector("#bkGo"); if (go) { go.disabled = false; go.textContent = "상담확정"; }
         show(e.message || "저장하지 못했습니다.");
-      }
+      } finally { saving = false; }
     };
     el.querySelectorAll("[data-bcancel]").forEach(b => b.onclick = async () => {
       if (!confirm("이 예약을 취소할까요? 그 시간은 다시 열립니다.\n(문자가 이미 나갔다면 따로 연락해 주세요.)")) return;
@@ -833,17 +964,21 @@ textarea.oc-in{min-height:62px;resize:vertical;line-height:1.5}
   async function mount(el) {
     if (!el) return;
     host = el; css();
+    if (booted) { if (cur) go(); return; }   // 다른 칸에 갔다 돌아온 것 — 다시 확인하고 그린다
     if (!booted) {
       booted = true;
       host.innerHTML = '<div style="padding:26px 18px;color:#5F6B80;font-size:13px">월간 일정표 불러오는 중…</div>';
       await probe();
+      setInterval(recheck, 60000); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") recheck(); }); window.addEventListener("pageshow", e => { if (e.persisted) recheck(); });
       await loadAll();
       cur = new Date(); sel = todayISO(); form.date = sel;
     }
     render();
   }
 
+  /* 밖에 내놓는 값에는 이름 · 학교 · 예약 번호가 늘 없다(등록이 지워진 뒤 다음 확인 전에도). 부를 때마다 새 사본이라 바꿔도 안쪽 목록은 그대로다 */
   window.DaolOpsCal = { mount, reload: async () => { await loadAll(); render(); },
-                        get rows() { return rows; }, get books() { return books; },
+                        get rows() { return rows.map(r => ({ id: r.id, d: r.d, kind: r.kind, done: !!r.done })); },
+                        get books() { return books.map(b => ({ slot_date: b.slot_date, slot_time: b.slot_time })); },
                         get useDB() { return useDB; }, get bookOK() { return bookOK; } };
 })();
