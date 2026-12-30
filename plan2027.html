@@ -396,7 +396,7 @@ const T = (id, name, time, kind, extra) => Object.assign({id, name, time, kind},
 let PROFILES = window.PLAN27_DEMO_PROFILES || {};
 const ROW_GRADES = {"mh_1": ["미사고1", "미강고1", "하남고1", "풍산고1", "청아고1"], "mh_2": ["미사고2", "미강고2"], "me_m1a": ["중1"], "me_m1b": ["중1"], "me_m2": ["중2"], "me_m3": ["중3"], "me_top": ["중1", "중2", "중3"], "he_hn1": ["하남고1"], "he_ps1": ["풍산고1"], "he_ca1": ["청아고1"], "k_m3": ["중3"], "k_m2": ["중2"], "k_mg2": ["미강고2"], "k_mg1": ["미강고1"], "j_ms1": ["미사고1"], "l_hpc1": ["하남고1", "풍산고1", "청아고1"], "l_sn": ["수능"], "g_mg2": ["미강고2"], "g_mg3": ["미강고3"], "g_mg1": ["미강고1"], "h_ms3": ["미사고3"], "h_ms2": ["미사고2"], "h_ms1": ["미사고1"], "m_m1": ["중1"], "m_m2": ["중2"], "m_m3": ["중3"], "m_s1": ["중1", "중2", "중3"], "m_s2": ["중1", "중2", "중3"], "s_ts1": ["미사고1", "미강고1", "하남고1", "풍산고1", "청아고1"], "s_ph": ["미사고2", "미강고2"], "s_ch": ["미사고2", "미강고2"], "s_bi": ["미사고2", "미강고2"], "s_ts3": ["미사고3", "미강고3"]};
 const GRADE_KEYS = ["중1","중2","중3","미사고1","미강고1","하남고1","풍산고1","청아고1","미사고2","미강고2","미사고3","미강고3","수능"];
-const PROFILE_LABEL = {math_y:"수학 · 유용권(고1 선택 포함)", kyh:"국어 · 김영하 반", kjh:"국어 · 미사고1", ljk:"국어 · 하남·풍산·청아·수능", mgh:"영어 · 미사강변고", hw:"영어 · 미사고", math:"수학", sci:"과학"};
+const PROFILE_LABEL = {math_y:"수학 · 고1 선택 포함", kyh:"국어 · 김영하 반", kjh:"국어 · 미사고1", ljk:"국어 · 하남·풍산·청아·수능", mgh:"영어 · 미사강변고", hw:"영어 · 미사고", math:"수학", sci:"과학"};
 const MATH_SUBJ = ["공통수학1","공통수학2","대수","미적분","확률과통계"];
 const CHOICES = {
   own:[["open","이 시간으로 개강",""],["changed","시간 변경하기",""],["unsure","개강 불확실","u"]],
@@ -425,7 +425,7 @@ const cfg = window.DAOL_CONFIG || {};
 // 운영 주소(설정 파일이 있는 곳)에서는 미리보기 모드를 아예 열지 않는다 — ?demo 를 붙여도 무시(다른 선생님 화면 전환 불가)
 const LIVE = !!(cfg.url && cfg.anonKey && window.supabase);
 const sb = LIVE ? window.supabase.createClient(cfg.url, cfg.anonKey) : null;
-const DEMO_TEACHERS = [["김영하","kyh"],["김재현","kjh"],["이정관","ljk"],["민귀홍","mgh"],["황웅","hw"],["유용권","math_y"],["임결","math"],["과학 선생님","sci"]];
+const DEMO_TEACHERS = [["김영하","kyh"],["김재현","kjh"],["이정관","ljk"],["민귀홍","mgh"],["황웅","hw"],["임결","math"],["과학 선생님","sci"]];
 const ls = {
   get(k){ try{ return JSON.parse(localStorage.getItem(k) || "null"); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
